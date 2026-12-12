@@ -21,7 +21,7 @@ import { cn } from '../../lib/utils';
 
 export const Home = () => {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: restoringSession, user } = useAuth();
   const { cart, addItem, updateQuantity, removeItem } = useCart();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<SearchProductResultDto[]>([]);
@@ -39,23 +39,8 @@ export const Home = () => {
     const fetchData = async () => {
       try {
         setIsLoading(true);
-        // Parallel fan-out: categories, recommendations, product grid, and hero posters
-        const [catData, recItems, searchItems, bannerItems] = await Promise.all([
+        const [catData, searchItems, bannerItems] = await Promise.all([
           catalogApi.getCategories(),
-          (async (): Promise<RecommendationItemDto[]> => {
-            try {
-              if (isAuthenticated) {
-                const recs = await recommendationsApi.getPersonalized(4);
-                return recs.items || [];
-              }
-              const trending = await recommendationsApi
-                .getTrending(4)
-                .catch(() => ({ items: [] as RecommendationItemDto[] }));
-              return trending.items || [];
-            } catch {
-              return [];
-            }
-          })(),
           (async (): Promise<SearchProductResultDto[]> => {
             try {
               const searchData = await searchApi
@@ -69,7 +54,6 @@ export const Home = () => {
           bannersApi.getActiveBanners().catch(() => []),
         ]);
         setCategories(catData || []);
-        setRecommendations(recItems);
         setProducts(searchItems);
         setBanners(bannerItems || []);
       } catch (err: unknown) {
@@ -79,7 +63,25 @@ export const Home = () => {
       }
     };
     fetchData();
-  }, [isAuthenticated]);
+  }, []);
+
+  // Both trending and personalized recommendations require a tenant session.
+  useEffect(() => {
+    setRecommendations([]);
+    if (restoringSession || !isAuthenticated || !user) return;
+    let current = true;
+    recommendationsApi.getPersonalized(4).then(
+      ({ items }) => {
+        if (current) setRecommendations(items ?? []);
+      },
+      () => {
+        // The public catalog stays available if recommendations are unavailable.
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [restoringSession, isAuthenticated, user]);
 
   useEffect(() => {
     if (banners.length <= 1) return;

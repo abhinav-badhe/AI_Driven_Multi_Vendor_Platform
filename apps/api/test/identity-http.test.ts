@@ -109,43 +109,60 @@ describe('Identity HTTP Routes (Browser Contract)', () => {
     // Secure is false in test env because NODE_ENV is 'test' or 'development'
   });
 
-  it('6. refresh works using the cookie and rotates it', async () => {
-    await registerVerified('refresh@example.com', 'password123');
-    const loginRes = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: 'refresh@example.com', password: 'password123' },
-    });
-
-    const refreshCookie = loginRes.cookies.find((c) => c.name === 'auth_refresh');
-    expect(refreshCookie).toBeDefined();
-
-    const refreshRes = await app.inject({
-      method: 'POST',
-      url: '/auth/refresh',
-      cookies: { auth_refresh: refreshCookie!.value },
-    });
-
-    expect(refreshRes.statusCode).toBe(200);
-    const refreshBody = JSON.parse(refreshRes.payload);
-
-    // 8. response does NOT expose refreshToken
-    expect(refreshBody.refreshToken).toBeUndefined();
-    expect(refreshBody.accessToken).toBeDefined();
-
-    // 9. successful refresh rotates the refresh cookie
-    const newCookie = refreshRes.cookies.find((c) => c.name === 'auth_refresh');
-    expect(newCookie).toBeDefined();
-    expect(newCookie?.value).not.toBe(refreshCookie!.value);
-
-    // 10. old refresh token cannot be reused
-    const reuseRes = await app.inject({
-      method: 'POST',
-      url: '/auth/refresh',
-      cookies: { auth_refresh: refreshCookie!.value },
-    });
-    expect(reuseRes.statusCode).toBe(401); // Unauthorized (Invalid token or family revoked)
+  it('allows anonymous page loads and clears stale cookies only on optional restore', async () => {
+    const url = '/auth/refresh?optional=true';
+    const guest = await app.inject({ method: 'POST', url });
+    expect(guest.statusCode).toBe(204);
+    expect(guest.headers['cache-control']).toBe('no-store');
+    expect(guest.cookies).toHaveLength(0);
+    const cookies = { auth_refresh: 'stale-session' };
+    const stale = await app.inject({ method: 'POST', url, cookies });
+    expect(stale.statusCode).toBe(204);
+    expect(stale.cookies[0]).toMatchObject({ name: 'auth_refresh', path: '/api/auth', value: '' });
+    const strict = await app.inject({ method: 'POST', url: '/auth/refresh', cookies });
+    expect(strict.statusCode).toBe(401);
   });
+
+  it.each(['/auth/refresh', '/auth/refresh?optional=true'])(
+    'rotates valid cookies at %s',
+    async (url) => {
+      await registerVerified('refresh@example.com', 'password123');
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        payload: { email: 'refresh@example.com', password: 'password123' },
+      });
+
+      const refreshCookie = loginRes.cookies.find((c) => c.name === 'auth_refresh');
+      expect(refreshCookie).toBeDefined();
+
+      const refreshRes = await app.inject({
+        method: 'POST',
+        url,
+        cookies: { auth_refresh: refreshCookie!.value },
+      });
+
+      expect(refreshRes.statusCode).toBe(200);
+      const refreshBody = JSON.parse(refreshRes.payload);
+
+      // 8. response does NOT expose refreshToken
+      expect(refreshBody.refreshToken).toBeUndefined();
+      expect(refreshBody.accessToken).toBeDefined();
+
+      // 9. successful refresh rotates the refresh cookie
+      const newCookie = refreshRes.cookies.find((c) => c.name === 'auth_refresh');
+      expect(newCookie).toBeDefined();
+      expect(newCookie?.value).not.toBe(refreshCookie!.value);
+
+      // 10. old refresh token cannot be reused
+      const reuseRes = await app.inject({
+        method: 'POST',
+        url: '/auth/refresh',
+        cookies: { auth_refresh: refreshCookie!.value },
+      });
+      expect(reuseRes.statusCode).toBe(401); // Unauthorized (Invalid token or family revoked)
+    },
+  );
 
   it('7. refreshToken JSON body is not required (reads from cookie)', async () => {
     // Proven by the test above since no payload was sent to /auth/refresh

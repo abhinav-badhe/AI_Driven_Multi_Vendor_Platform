@@ -260,6 +260,7 @@ async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T
     // 401 retry logic
     if (
       response.status === 401 &&
+      headers.has('Authorization') &&
       path !== '/auth/refresh' &&
       path !== '/auth/login' &&
       path !== '/auth/register' &&

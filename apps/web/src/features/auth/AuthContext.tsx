@@ -83,12 +83,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!restorePromise) {
       restorePromise = (async (): Promise<UserContext | null> => {
         try {
-          const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+          const refreshRes = await fetch(`${API_BASE}/auth/refresh?optional=true`, {
             method: 'POST',
             credentials: 'include',
           });
 
-          if (!refreshRes.ok) {
+          if (!refreshRes.ok || refreshRes.status === 204) {
             setAuthData(null, null);
             return null;
           }

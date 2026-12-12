@@ -29,10 +29,26 @@ describe('Frontend Foundation', () => {
   });
 
   it('1. App/bootstrap renders successfully', async () => {
+    const requests = vi.fn(async (url: string) => {
+      if (url.endsWith('/auth/refresh?optional=true')) return new Response(null, { status: 204 });
+      return Response.json(url.includes('/search') ? { items: [] } : []);
+    });
+    global.fetch = requests as typeof fetch;
     await act(async () => {
       render(<AppRoutes />);
     });
     expect(screen.getByText('Commerce')).toBeDefined();
+    const urls = requests.mock.calls.map(([url]) => url);
+    expect(urls.filter((url) => url.includes('/auth/refresh'))).toEqual([
+      '/api/auth/refresh?optional=true',
+    ]);
+    expect(urls.some((url) => url.includes('/recommendations'))).toBe(false);
+    expect(urls.some((url) => url.includes('/auth/me'))).toBe(false);
+  });
+
+  it('does not start another refresh for an anonymous 401', async () => {
+    await expect(apiClient('/protected')).rejects.toMatchObject({ statusCode: 401 });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('2. Customer route shell renders', () => {

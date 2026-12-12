@@ -6,7 +6,7 @@ import {
   requireActor,
 } from './auth-middleware.js';
 import { InMemoryRateLimiter, type RateLimiter } from './rate-limiter.js';
-import { ValidationError } from '../errors/app-error.js';
+import { UnauthorizedError, ValidationError } from '../errors/app-error.js';
 
 export function registerIdentityRoutes(
   app: FastifyInstance,
@@ -249,15 +249,26 @@ export function registerIdentityRoutes(
 
   // POST /auth/refresh
   app.post('/auth/refresh', { preHandler: rateLimitHook }, async (request, reply) => {
+    // Initial page loads can be anonymous. Explicit token renewals remain strict.
+    const optional = (request.query as { optional?: string }).optional === 'true';
+    reply.header('Cache-Control', 'no-store');
     const refreshToken = request.cookies['auth_refresh'];
     if (typeof refreshToken !== 'string') {
+      if (optional) return reply.status(204).send();
       throw new ValidationError('Missing refresh token cookie');
     }
 
-    const tokens = await identityService.refresh(refreshToken, {
-      ip: request.ip,
-      userAgent: request.headers['user-agent'],
-    });
+    let tokens;
+    try {
+      tokens = await identityService.refresh(refreshToken, {
+        ip: request.ip,
+        userAgent: request.headers['user-agent'],
+      });
+    } catch (error) {
+      if (!optional || !(error instanceof UnauthorizedError)) throw error;
+      reply.clearCookie('auth_refresh', { path: '/api/auth' });
+      return reply.status(204).send();
+    }
 
     const isProd = process.env.NODE_ENV === 'production';
     const maxAgeSeconds = Math.max(
