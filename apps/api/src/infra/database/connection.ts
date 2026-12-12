@@ -25,7 +25,7 @@ export class PostgresPoolConnection implements DatabaseConnection {
       password: config.password,
       min: config.poolMin,
       max: config.poolMax,
-      ssl: isCloudDb ? { rejectUnauthorized: false } : undefined,
+      ssl: isCloudDb ? { rejectUnauthorized: config.host.endsWith('.render.com') } : undefined,
     });
   }
 

@@ -210,6 +210,11 @@ export interface AppDependencies {
 
 export async function buildApp(dependencies: AppDependencies): Promise<FastifyInstance> {
   const { config } = dependencies;
+  // The deployed API owns migrations, demo seeding and scheduled work on Render.
+  const sharedRenderDb =
+    config.app.nodeEnv !== 'production' && config.postgres.host.endsWith('.render.com');
+  const runWorkers = !sharedRenderDb && config.app.nodeEnv !== 'test';
+  const runRetryWorkers = runWorkers || (!sharedRenderDb && dependencies.enableBackgroundWorkers);
 
   const rootLogger =
     dependencies.logger ??
@@ -244,7 +249,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   }
 
   // Run migrations unless explicitly skipped (e.g. test environment with pre-seeded DB)
-  if (dbConn && !dependencies.skipMigrations) {
+  if (dbConn && !dependencies.skipMigrations && !sharedRenderDb) {
     let migrationsDir = join(__dirname, 'infra', 'database', 'migrations');
     if (!existsSync(join(migrationsDir, '0001_identity_schema.sql'))) {
       const srcDir = join(__dirname, '..', 'src', 'infra', 'database', 'migrations');
@@ -1038,13 +1043,13 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
     if (mlService) {
       registerMlRoutes(app, identityService, mlService);
-      mlService.startRetrainingScheduler(60000);
+      if (!sharedRenderDb) mlService.startRetrainingScheduler(60000);
       app.addHook('onClose', async () => {
         mlService.stopRetrainingScheduler();
       });
     }
 
-    if (inventoryService?.startExpirationWorker) {
+    if (!sharedRenderDb && inventoryService?.startExpirationWorker) {
       inventoryService.startExpirationWorker(60000);
       app.addHook('onClose', async () => {
         inventoryService.stopExpirationWorker?.();
@@ -1056,7 +1061,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     // without manual admin triggers. Email dispatch stays explicit via the
     // notification processing endpoint. Disabled under NODE_ENV=test so
     // suites keep deterministic control via POST /events/outbox/process.
-    if (outboxService && config.app.nodeEnv !== 'test') {
+    if (outboxService && runWorkers) {
       let relayRunning = false;
       const outboxRelay = setInterval(() => {
         if (relayRunning) return;
@@ -1080,7 +1085,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     // Notification processor: dispatch pending emails/sms/push every 30s
     // so price-drop alerts and other marketing notifications are delivered
     // without requiring manual admin triggers.
-    if (notificationClient && config.app.nodeEnv !== 'test') {
+    if (notificationClient && runWorkers) {
       let processorRunning = false;
       const notificationProcessor = setInterval(() => {
         if (processorRunning) return;
@@ -1107,7 +1112,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     // In-process overlap guard prevents piling up timers if a batch takes longer than 15s.
     // Cleaned up via onClose hook on application shutdown.
     // Disabled under NODE_ENV=test unless enableBackgroundWorkers is explicitly enabled.
-    if (eventForwarder && (config.app.nodeEnv !== 'test' || dependencies.enableBackgroundWorkers)) {
+    if (eventForwarder && runRetryWorkers) {
       const forwarderInstance = eventForwarder;
       let forwarderRetryRunning = false;
       const forwarderRetryInterval = setInterval(() => {
@@ -1158,10 +1163,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     // In-process overlap guard prevents piling up timers if a cycle takes longer than 15s.
     // Cleaned up via onClose hook on application shutdown.
     // Disabled under NODE_ENV=test unless enableBackgroundWorkers is explicitly enabled.
-    if (
-      consumerRetryRunner &&
-      (config.app.nodeEnv !== 'test' || dependencies.enableBackgroundWorkers)
-    ) {
+    if (consumerRetryRunner && runRetryWorkers) {
       consumerRetryRunner.start();
     }
 
@@ -1177,10 +1179,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     // In-process overlap guard prevents piling up timers if a cycle takes longer than 60s.
     // Cleaned up via onClose hook on application shutdown.
     // Disabled under NODE_ENV=test unless enableBackgroundWorkers is explicitly enabled.
-    if (
-      priceAlertSweepRunner &&
-      (config.app.nodeEnv !== 'test' || dependencies.enableBackgroundWorkers)
-    ) {
+    if (priceAlertSweepRunner && runRetryWorkers) {
       priceAlertSweepRunner.start();
     }
 

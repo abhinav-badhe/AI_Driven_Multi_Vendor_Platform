@@ -29,6 +29,30 @@ describe('Fastify Application Composition & HTTP Lifecycle', () => {
     REDACT_KEYS: 'password,token',
   });
 
+  it('leaves shared Render database setup to the deployed API during development', async () => {
+    const config = {
+      ...testConfig,
+      app: { ...testConfig.app, nodeEnv: 'development' as const },
+      postgres: { ...testConfig.postgres, host: 'example.singapore-postgres.render.com' },
+    };
+    const unexpectedQuery = async (): Promise<never> => {
+      throw new Error('Unexpected database operation during startup');
+    };
+    const local = await buildApp({
+      config,
+      dbConnection: {
+        query: unexpectedQuery,
+        withTransaction: unexpectedQuery,
+        close: async () => {},
+      },
+    });
+    try {
+      await local.ready();
+    } finally {
+      await local.close();
+    }
+  });
+
   beforeAll(async () => {
     app = await buildApp({ config: testConfig, skipMigrations: true });
 

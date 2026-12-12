@@ -10,6 +10,7 @@ coverage/
 *.tsbuildinfo
 
 # Environment and secrets
+.db-backups/
 .env
 .env.local
 .env.*.local
