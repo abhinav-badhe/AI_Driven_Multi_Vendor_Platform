@@ -1,3 +1,4 @@
+import { DashboardHeader } from '../../components/layout/DashboardHeader';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -77,7 +78,7 @@ interface HealthResponse {
 }
 
 export const AdminDashboard = () => {
-  const { user, login } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const [orders, setOrders] = useState<PlatformOrder[]>([]);
@@ -106,16 +107,10 @@ export const AdminDashboard = () => {
       setError(null);
       try {
         const [ordersRes, merchantsRes, listingsRes, usersRes, healthRes] = await Promise.all([
-          apiClient<unknown>('/admin/orders')
-            .catch(() => apiClient<unknown>('/orders?limit=100'))
-            .catch(() => ({ orders: [] })),
-          apiClient<MerchantItem[]>('/merchants').catch(() => []),
-          apiClient<unknown>('/admin/listings')
-            .catch(() => apiClient<unknown>('/listings?limit=100'))
-            .catch(() => ({ listings: [] })),
-          apiClient<unknown>('/admin/users')
-            .catch(() => apiClient<unknown>('/users'))
-            .catch(() => ({ users: [] })),
+          apiClient<unknown>('/admin/orders?limit=100'),
+          apiClient<MerchantItem[]>('/merchants'),
+          apiClient<unknown>('/admin/listings?limit=100'),
+          apiClient<unknown>('/admin/users'),
           apiClient<HealthResponse>('/health').catch(() => null),
         ]);
 
@@ -203,35 +198,7 @@ export const AdminDashboard = () => {
     }
   };
 
-  if (user?.role !== 'ADMINISTRATOR') {
-    return (
-      <div className="mx-auto w-full max-w-xl p-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Platform Administration</CardTitle>
-            <CardDescription>
-              Sign in with an administrator account to access platform governance.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2.5">
-            <Button
-              onClick={async () => {
-                await login({ email: 'leonsintegration@gmail.com', password: 'Password@2163' });
-              }}
-            >
-              Sign in as Admin
-            </Button>
-            <Link
-              to="/account"
-              className={cn(buttonVariants({ variant: 'outline', size: 'default' }))}
-            >
-              Sign in with Other Account
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (user?.role !== 'ADMINISTRATOR') return null;
 
   if (isLoading) {
     return (
@@ -247,7 +214,6 @@ export const AdminDashboard = () => {
   }
 
   const totalGmv = orders.reduce((sum, ord) => sum + (ord.totalAmount || 0), 0) / 100;
-  const totalCommission = totalGmv * 0.1; // Standard 10% platform take-rate
   const displayCurrency = orders.find((o) => o.currency)?.currency ?? 'INR';
 
   const verifiedMerchantsCount = merchants.filter(
@@ -256,8 +222,7 @@ export const AdminDashboard = () => {
   const pendingMerchantsCount = merchants.filter(
     (m) => m.verificationStatus === 'SUBMITTED' || m.verificationStatus === 'DRAFT',
   ).length;
-  const activeListingsCount =
-    listings.filter((l) => l.status === 'ACTIVE').length || listings.length;
+  const activeListingsCount = listings.filter((l) => l.status === 'ACTIVE').length;
   const customerCount = usersList.filter((u) => u.role === 'CUSTOMER').length;
   const merchantUserCount = usersList.filter((u) => u.role === 'MERCHANT').length;
 
@@ -293,34 +258,15 @@ export const AdminDashboard = () => {
   };
 
   return (
-    <div className="space-y-4 p-4">
-      {/* Platform Header matching Merchant Panel */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Platform command center</h1>
-          <p className="mt-1 flex items-center gap-2 text-[13px] text-muted-foreground">
-            Signed in as {user.email}
-            <Badge variant="success">Platform Administrator</Badge>
-            {health && (
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                All services healthy
-              </span>
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Link
-            to="/admin/merchants"
-            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
-          >
-            Merchants ({merchants.length})
-          </Link>
-          <Link to="/admin/orders" className={cn(buttonVariants({ size: 'sm' }))}>
-            Platform orders ({orders.length})
-          </Link>
-        </div>
-      </div>
+    <div className="mx-auto max-w-screen-2xl space-y-5 p-4 sm:p-6">
+      <DashboardHeader
+        title="Marketplace overview"
+        subtitle={user.email}
+        actions={[
+          { to: '/admin/merchants', label: 'Review merchants' },
+          { to: '/admin/orders', label: 'View orders' },
+        ]}
+      />
 
       {error && (
         <Alert tone="error" title="Could not load platform metrics">
@@ -337,19 +283,18 @@ export const AdminDashboard = () => {
               {formatMoney(totalGmv, displayCurrency)}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Est. platform commission:{' '}
-              <span className="font-semibold text-foreground">
-                {formatMoney(totalCommission, displayCurrency)}
-              </span>
+              Across {orders.length} recent orders
             </p>
           </CardContent>
         </Card>
         <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
           <KpiCard
             label="Active merchants"
-            value={String(verifiedMerchantsCount || merchants.length)}
+            value={String(verifiedMerchantsCount)}
             hint={
-              pendingMerchantsCount > 0 ? `${pendingMerchantsCount} pending review` : 'all verified'
+              pendingMerchantsCount > 0
+                ? `${pendingMerchantsCount} pending review`
+                : 'verified accounts'
             }
           />
           <KpiCard
@@ -365,36 +310,21 @@ export const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Platform Financial Governance & Ledger Card */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <CardTitle>Platform ledger &amp; settlement overview</CardTitle>
-              <CardDescription>
-                Multi-vendor funds flow and double-entry ledger invariant
-              </CardDescription>
-            </div>
-            <Badge variant="success">Balanced (Σ Debits = Σ Credits)</Badge>
-          </div>
+          <CardTitle>Accounts and operations</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
-              { label: 'Total marketplace sales', value: totalGmv },
-              { label: 'Estimated merchant payouts', value: totalGmv * 0.9 },
-              { label: 'Platform net commission', value: totalCommission },
-              {
-                label: 'Registered accounts',
-                value: null,
-                text: `${usersList.length || 0} (${customerCount || 0} buyers, ${merchantUserCount || 0} sellers)`,
-              },
-            ].map((row) => (
-              <div key={row.label} className="rounded-md bg-muted px-3 py-2">
-                <dt className="text-xs text-muted-foreground">{row.label}</dt>
-                <dd className="tnum mt-0.5 text-sm font-semibold">
-                  {row.text ? row.text : formatMoney(row.value as number, displayCurrency)}
-                </dd>
+              ['Registered accounts', usersList.length],
+              ['Customers', customerCount],
+              ['Merchants', merchantUserCount],
+              ['Database status', health?.components.database?.status ?? 'Unavailable'],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-xl bg-muted/60 p-4">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-lg font-semibold capitalize">{value}</dd>
               </div>
             ))}
           </dl>

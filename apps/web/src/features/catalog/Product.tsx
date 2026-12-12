@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Check,
   Heart,
@@ -56,7 +56,8 @@ function SpecRow({ label, value }: { label: string; value: React.ReactNode }) {
 export const ProductPage = () => {
   const { id } = useParams<{ id: string }>();
   const { addItem } = useCart();
-  const { isAuthenticated, login } = useAuth();
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [product, setProduct] = useState<Product | null>(null);
   const [skus, setSkus] = useState<Sku[]>([]);
   const [selectedSku, setSelectedSku] = useState<Sku | null>(null);
@@ -123,8 +124,7 @@ export const ProductPage = () => {
   const handleToggleWishlist = async () => {
     if (!id) return;
     if (!isAuthenticated) {
-      await login({ email: 'customer@example.com', password: 'password123' });
-      return;
+      return navigate('/login');
     }
     setIsUpdatingWishlist(true);
     try {
@@ -173,8 +173,7 @@ export const ProductPage = () => {
   const handleSubscribeStock = async () => {
     if (!id) return;
     if (!isAuthenticated) {
-      await login({ email: 'customer@example.com', password: 'password123' });
-      return;
+      return navigate('/login');
     }
     setIsLoadingStockSub(true);
     setStockSubError(null);
@@ -614,7 +613,7 @@ export const ProductPage = () => {
                   size="sm"
                   variant="outline"
                   onClick={async () => {
-                    await login({ email: 'customer@example.com', password: 'password123' });
+                    return navigate('/login');
                   }}
                 >
                   Sign in to review
@@ -1161,10 +1160,7 @@ export const ProductPage = () => {
                           setAddingListingId(listing.id);
                           try {
                             if (!isAuthenticated) {
-                              await login({
-                                email: 'customer@example.com',
-                                password: 'password123',
-                              });
+                              return navigate('/login');
                             }
                             await addItem(listing.id, 1, {
                               skuId: listing.skuId,

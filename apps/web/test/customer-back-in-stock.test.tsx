@@ -244,6 +244,7 @@ describe('Customer Back-in-Stock Alerts (Frontend UI)', () => {
       <MemoryRouter initialEntries={['/product/prod-out']}>
         <Routes>
           <Route path="/product/:id" element={<ProductPage />} />
+          <Route path="/login" element={<div>Choose account type</div>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -252,7 +253,8 @@ describe('Customer Back-in-Stock Alerts (Frontend UI)', () => {
     fireEvent.click(notifyBtn);
 
     await waitFor(() => {
-      expect(mockLogin).toHaveBeenCalled();
+      expect(screen.getByText('Choose account type')).toBeDefined();
+      expect(mockLogin).not.toHaveBeenCalled();
       expect(backInStockApi.subscribe).not.toHaveBeenCalled();
     });
   });

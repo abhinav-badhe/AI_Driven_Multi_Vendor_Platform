@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router-dom';
 import { useState, useEffect, Fragment } from 'react';
 import { Activity, BarChart3 } from 'lucide-react';
 import {
@@ -55,7 +56,7 @@ const dateLabel = (v: unknown): string => {
 };
 
 export const AnalyticsDashboard = () => {
-  const { user, login } = useAuth();
+  const { user, isLoading: checkingSession } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('sales');
   const [sales, setSales] = useState<SalesAnalyticsDto | null>(null);
   const [products, setProducts] = useState<ProductAnalyticsItemDto[]>([]);
@@ -320,33 +321,8 @@ export const AnalyticsDashboard = () => {
   };
 
   if (user?.role !== 'MERCHANT' && user?.role !== 'ADMINISTRATOR') {
-    return (
-      <div className="mx-auto w-full max-w-xl p-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Analytics</CardTitle>
-            <CardDescription>
-              Sign in as a merchant or admin to view sales trends and forecasts.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex gap-2">
-            <Button
-              size="sm"
-              onClick={() => login({ email: 'merchant@example.com', password: 'password123' })}
-            >
-              Merchant sign in
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => login({ email: 'admin@example.com', password: 'password123' })}
-            >
-              Admin sign in
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
+    if (checkingSession) return <Skeleton className="h-24" />;
+    return <Navigate to="/merchant-sign-in" replace />;
   }
 
   if (isLoading) {

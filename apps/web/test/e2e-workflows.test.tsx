@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { createMigratedTestDatabase } from '../../api/test/helpers/test-db.js';
 import { buildApp } from '../../api/src/app.js';
 import { parseConfig } from '../../api/src/config/index.js';
@@ -12,7 +12,7 @@ import { CartProvider } from '../src/features/cart/CartContext.js';
 import { CartPage } from '../src/features/cart/CartPage.js';
 import { CustomerOrders } from '../src/features/orders/CustomerOrders.js';
 import { MerchantOrders } from '../src/features/merchant/MerchantOrders.js';
-import { AdminDashboard } from '../src/features/admin/AdminDashboard.js';
+import { AdminLayout } from '../src/layouts/AdminLayout.js';
 
 describe('End-to-End Multi-Vendor Platform Workflows', () => {
   let app: FastifyInstance;
@@ -127,16 +127,16 @@ describe('End-to-End Multi-Vendor Platform Workflows', () => {
 
   it('Admin Dashboard renders access gate when not authenticated as Administrator', async () => {
     render(
-      <BrowserRouter>
+      <MemoryRouter initialEntries={['/admin']}>
         <AuthProvider>
-          <AdminDashboard />
+          <AdminLayout />
         </AuthProvider>
-      </BrowserRouter>,
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Sign in as Admin/i)).toBeDefined();
-      expect(screen.getByText(/administrator account/i)).toBeDefined();
+      expect(screen.getByText(/Admin sign in/i)).toBeDefined();
+      expect(screen.getByText(/Restricted to platform administrators/i)).toBeDefined();
     });
   });
 });

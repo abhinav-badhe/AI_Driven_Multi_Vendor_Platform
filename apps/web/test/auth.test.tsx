@@ -1,3 +1,5 @@
+import { SignInChoice } from '../src/features/auth/SignInChoice';
+import { AccountPage } from '../src/features/auth/AccountPage';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -380,6 +382,39 @@ describe('Phase B – Frontend Authentication Security Properties', () => {
 
   // ── 8. Route protection ───────────────────────────────────────────────────
 
+  it('offers only customer and merchant sign-in links', async () => {
+    global.fetch = vi.fn().mockResolvedValue(failResponse(401));
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <SignInChoice />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    expect((await screen.findByRole('link', { name: /User/ })).getAttribute('href')).toBe(
+      '/user-sign-in',
+    );
+    expect(screen.getByRole('link', { name: /Merchant/ }).getAttribute('href')).toBe(
+      '/merchant-sign-in',
+    );
+    expect(screen.queryByText(/admin/i)).toBeNull();
+  });
+  it.each([
+    ['CUSTOMER', 'User'],
+    ['MERCHANT', 'Merchant'],
+  ] as const)('shows a dedicated %s form', async (portal, title) => {
+    global.fetch = vi.fn().mockResolvedValue(failResponse(401));
+    render(
+      <AuthProvider>
+        <MemoryRouter>
+          <AccountPage portal={portal} />
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    await screen.findByRole('heading', { name: title + ' sign in' });
+    expect(screen.queryByText(/demo/i)).toBeNull();
+  });
+
   it('8. Unauthenticated user is redirected away from merchant route', async () => {
     global.fetch = vi.fn().mockResolvedValue(failResponse(401)); // no session
 
@@ -391,7 +426,7 @@ describe('Phase B – Frontend Authentication Security Properties', () => {
               <Route path="/merchant" element={<MerchantLayout />}>
                 <Route index element={<div>Merchant Content</div>} />
               </Route>
-              <Route path="/account" element={<div>Login Page</div>} />
+              <Route path="/merchant-sign-in" element={<div>Login Page</div>} />
             </Routes>
           </MemoryRouter>
         </AuthProvider>,
@@ -406,7 +441,7 @@ describe('Phase B – Frontend Authentication Security Properties', () => {
     expect(screen.queryByText('Merchant Content')).toBeNull();
   });
 
-  it('9. Unauthenticated user is redirected away from admin route', async () => {
+  it('9. Guests see only the dedicated admin sign-in at /admin', async () => {
     global.fetch = vi.fn().mockResolvedValue(failResponse(401));
 
     await act(async () => {
@@ -423,7 +458,8 @@ describe('Phase B – Frontend Authentication Security Properties', () => {
         </AuthProvider>,
       );
     });
-    await waitFor(() => screen.getByText('Login Page'));
+    await screen.findByRole('heading', { name: 'Admin sign in' });
+    expect(screen.queryByText('Create account')).toBeNull();
     expect(screen.queryByText('Admin Content')).toBeNull();
   });
 

@@ -46,23 +46,8 @@ export const AdminNotifications = () => {
       const data = await apiClient<{ items: NotificationRecordDto[] }>('/notifications?limit=50');
       setNotifications(data.items || []);
     } catch {
-      // Fallback clean notification log
-      setNotifications([
-        {
-          id: 'notif-001',
-          tenantId: 'tenant-merchant-1',
-          eventId: 'evt-001',
-          notificationType: 'ORDER_CONFIRMATION',
-          channel: 'EMAIL',
-          recipient: 'customer@example.com',
-          status: 'SENT',
-          attemptCount: 1,
-          maxAttempts: 3,
-          sentAt: new Date().toISOString(),
-          lastError: null,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      setNotifications([]);
+      setError('Could not load notifications data. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -135,9 +120,9 @@ export const AdminNotifications = () => {
       <div className="grid gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Notification throughput</p>
+            <p className="text-xs text-muted-foreground">Recent notifications</p>
             <p className="tnum mt-1 text-2xl font-semibold tracking-tight">
-              {notifications.length} queued
+              {notifications.length} recorded
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Multi-channel customer and merchant dispatch
@@ -146,8 +131,11 @@ export const AdminNotifications = () => {
         </Card>
         <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
           <KpiCard label="Successfully sent" value={String(sentCount)} hint="delivered" />
-          <KpiCard label="Delivery failures" value={String(failedCount)} hint="retry scheduled" />
-          <KpiCard label="Gateway health" value="Normal" hint="SMTP & SMS active" />
+          <KpiCard label="Delivery failures" value={String(failedCount)} />
+          <KpiCard
+            label="Waiting to retry"
+            value={String(notifications.filter((n) => n.status === 'RETRY_SCHEDULED').length)}
+          />
         </div>
       </div>
 

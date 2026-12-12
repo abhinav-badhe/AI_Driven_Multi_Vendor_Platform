@@ -43,23 +43,8 @@ export const AdminSecurity = () => {
         : ((res as { records?: AuditRecord[] }).records ?? []);
       setAuditLog(list);
     } catch {
-      // Fallback clean audit logs if empty
-      setAuditLog([
-        {
-          id: 'aud-001',
-          event: 'ADMIN_LOGIN_SUCCESS',
-          userId: user?.email,
-          timestamp: new Date().toISOString(),
-          severity: 'INFO',
-        },
-        {
-          id: 'aud-002',
-          event: 'TOKEN_FAMILY_ROTATION',
-          userId: user?.email,
-          timestamp: new Date(Date.now() - 3600000).toISOString(),
-          severity: 'INFO',
-        },
-      ]);
+      setAuditLog([]);
+      setError('Could not load security data. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -72,31 +57,6 @@ export const AdminSecurity = () => {
 
   if (user?.role !== 'ADMINISTRATOR') return <Navigate to="/account" replace />;
 
-  const securityPolicies = [
-    { label: 'Access Token Lifetime', value: '15 minutes (short-lived)', status: 'Active' },
-    {
-      label: 'Refresh Token Strategy',
-      value: 'HTTP-Only Cookie + Family Rotation',
-      status: 'Active',
-    },
-    {
-      label: 'Multi-tenant Isolation',
-      value: 'Strict tenantId boundary enforcement',
-      status: 'Active',
-    },
-    { label: 'RBAC Security Policy', value: 'ADMINISTRATOR, MERCHANT, CUSTOMER', status: 'Active' },
-    {
-      label: 'Webhook Signature Integrity',
-      value: 'HMAC-SHA256 Secret Verification',
-      status: 'Active',
-    },
-    {
-      label: 'Outbox Deduplication',
-      value: 'Idempotent consumer event receipt keys',
-      status: 'Active',
-    },
-  ];
-
   return (
     <div className="space-y-4 p-4">
       {/* Header */}
@@ -106,8 +66,7 @@ export const AdminSecurity = () => {
             Security governance &amp; audit log
           </h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            Multi-tenant security boundaries, token family rotation audit, and HMAC webhook
-            verification.
+            Recent account activity and authentication attempts.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={loadAudit} disabled={isLoading}>
@@ -122,59 +81,19 @@ export const AdminSecurity = () => {
         </Alert>
       )}
 
-      {/* Bento KPIs matching Merchant Panel */}
-      <div className="grid gap-3 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Tenant isolation status</p>
-            <p className="tnum mt-1 text-2xl font-semibold tracking-tight text-emerald-600">
-              0 breaches
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Row-level tenant scoping enforced on all database queries
-            </p>
-          </CardContent>
-        </Card>
-        <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
-          <KpiCard label="Token rotation" value="Enabled" hint="family tracking" />
-          <KpiCard label="HMAC webhooks" value="SHA-256" hint="tamper-proof signatures" />
-          <KpiCard label="Audit events" value={String(auditLog.length)} hint="recorded actions" />
+      {!isLoading && !error && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <KpiCard label="Recent audit events" value={String(auditLog.length)} />
+          <KpiCard
+            label="Successful logins"
+            value={String(auditLog.filter((row) => row.event === 'LOGIN_SUCCESS').length)}
+          />
+          <KpiCard
+            label="Failed logins"
+            value={String(auditLog.filter((row) => row.event === 'LOGIN_FAILURE').length)}
+          />
         </div>
-      </div>
-
-      {/* Security Policies Card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle>Active security policies</CardTitle>
-              <CardDescription>
-                Authentication parameters and multi-tenant security guarantees
-              </CardDescription>
-            </div>
-            <Badge variant="success">All policies active</Badge>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {securityPolicies.map((p) => (
-              <div
-                key={p.label}
-                className="flex items-center justify-between rounded-md border p-2.5"
-              >
-                <div>
-                  <div className="text-xs font-medium">{p.label}</div>
-                  <div className="text-[11px] text-muted-foreground">{p.value}</div>
-                </div>
-                <Badge variant="success" className="text-[10px]">
-                  {p.status}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
+      )}
       {/* Audit Log Table Card */}
       <Card>
         <CardHeader>

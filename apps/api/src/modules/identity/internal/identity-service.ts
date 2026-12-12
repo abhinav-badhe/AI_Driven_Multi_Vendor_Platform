@@ -44,6 +44,7 @@ export interface LoginResult extends AuthTokenPair {
 export type LoginRequires2FAResult = LoginResult & { requires2FA: true; tempToken: string };
 
 export interface LoginInput {
+  role?: 'CUSTOMER' | 'MERCHANT' | 'ADMINISTRATOR' | undefined;
   email: string;
   password: string;
 }
@@ -307,7 +308,7 @@ export class IdentityService implements IIdentityActorResolver {
     }
 
     const membership = await this.repo.findActiveMembershipByUserId(user.id);
-    if (!membership) {
+    if (!membership || (input.role && membership.role !== input.role)) {
       throw new UnauthorizedError('Invalid credentials');
     }
 

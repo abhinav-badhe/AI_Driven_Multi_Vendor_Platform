@@ -21,7 +21,7 @@ import { cn } from '../../lib/utils';
 
 export const CartPage = () => {
   const { cart, updateQuantity, removeItem, refreshCart, isLoading } = useCart();
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,14 +81,8 @@ export const CartPage = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2.5">
-            <Button
-              size="sm"
-              onClick={() => login({ email: 'customer@example.com', password: 'password123' })}
-            >
-              Sign in as Demo Customer
-            </Button>
-            <Link to="/account" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
-              Sign in with Other Account
+            <Link to="/login" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+              Sign in
             </Link>
           </CardContent>
         </Card>

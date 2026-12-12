@@ -93,9 +93,9 @@ describe('Password Reset Frontend Feature', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/account']}>
+      <MemoryRouter initialEntries={['/user-sign-in']}>
         <AuthProvider>
-          <AccountPage />
+          <AccountPage portal="CUSTOMER" />
         </AuthProvider>
       </MemoryRouter>,
     );

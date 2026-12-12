@@ -16,7 +16,7 @@ import { cn } from '../../lib/utils';
 
 export const WishlistPage = () => {
   const { refreshCart } = useCart();
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [items, setItems] = useState<WishlistItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,16 +126,8 @@ export const WishlistPage = () => {
                 Sign in to view items saved for later and sync across your devices.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    await login({ email: 'customer@example.com', password: 'password123' });
-                  }}
-                >
-                  Sign in as Demo Customer
-                </Button>
                 <Link
-                  to="/account"
+                  to="/login"
                   className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
                 >
                   Sign in

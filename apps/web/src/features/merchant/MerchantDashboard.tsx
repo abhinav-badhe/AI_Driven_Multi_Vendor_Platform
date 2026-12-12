@@ -1,3 +1,4 @@
+import { DashboardHeader } from '../../components/layout/DashboardHeader';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PackageSearch } from 'lucide-react';
@@ -10,7 +11,6 @@ import {
   type FinancialSummaryDto,
 } from './api/merchant';
 import { useAuth } from '../auth/AuthContext';
-import { Button, buttonVariants } from '../../components/ui/button';
 import {
   Card,
   CardContent,
@@ -24,10 +24,9 @@ import { EmptyState, Skeleton } from '../../components/ui/empty';
 import { KpiCard } from '../../components/ui/kpi';
 import { Table, THead, TH, TD } from '../../components/ui/table';
 import { formatMoney } from '../../lib/format';
-import { cn } from '../../lib/utils';
 
 export const MerchantDashboard = () => {
-  const { user, login } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<MerchantProfileDto | null>(null);
   const [listings, setListings] = useState<MerchantListingDto[]>([]);
@@ -38,22 +37,23 @@ export const MerchantDashboard = () => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (user?.role !== 'MERCHANT') return;
     const loadMerchantData = async () => {
       setIsLoading(true);
       setError(null);
       try {
         const [prof, list, inv, ord] = await Promise.all([
           merchantApi.getProfile().catch(() => null),
-          merchantApi.getMyListings().catch(() => []),
-          merchantApi.getMyInventory().catch(() => []),
-          merchantApi.getSellerOrders().catch(() => []),
+          merchantApi.getMyListings(),
+          merchantApi.getMyInventory(),
+          merchantApi.getSellerOrders(),
         ]);
         setProfile(prof);
         setListings(list);
         setInventory(inv);
         setOrders(ord);
 
-        const merchantId = prof?.id ?? user?.tenantId ?? 'tenant-merchant-1';
+        const merchantId = user.tenantId;
         const fin = await merchantApi.getFinancialSummary(merchantId).catch(() => null);
         setFinancials(fin);
       } catch (err: unknown) {
@@ -65,43 +65,7 @@ export const MerchantDashboard = () => {
     loadMerchantData();
   }, [user]);
 
-  if (user?.role !== 'MERCHANT' && user?.role !== 'ADMINISTRATOR') {
-    return (
-      <div className="mx-auto w-full max-w-xl p-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Seller Hub</CardTitle>
-            <CardDescription>
-              Sign in with a merchant or administrator account to manage listings and orders.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2.5">
-            <Button
-              onClick={async () => {
-                await login({ email: 'merchant@example.com', password: 'password123' });
-              }}
-            >
-              Sign in as Demo Merchant
-            </Button>
-            <Button
-              variant="outline"
-              onClick={async () => {
-                await login({ email: 'leonsintegration@gmail.com', password: 'Password@2163' });
-              }}
-            >
-              Sign in as Demo Admin
-            </Button>
-            <Link
-              to="/account"
-              className={cn(buttonVariants({ variant: 'ghost', size: 'default' }))}
-            >
-              Sign in with Other Account
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (user?.role !== 'MERCHANT') return null;
 
   if (isLoading) {
     return (
@@ -117,7 +81,10 @@ export const MerchantDashboard = () => {
   }
 
   const totalStock = inventory.reduce(
-    (sum, item) => sum + (item.onHandQuantity - item.reservedQuantity),
+    (sum, item) =>
+      sum +
+      (item.availableQuantity ??
+        item.onHandQuantity - item.reservedQuantity - (item.nonSellableQuantity ?? 0)),
     0,
   );
   const totalSales = orders.reduce((sum, ord) => sum + ord.totalAmount, 0) / 100;
@@ -127,27 +94,16 @@ export const MerchantDashboard = () => {
     orders.find((o) => o.currency)?.currency ?? listings.find((l) => l.currency)?.currency ?? 'USD';
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Seller hub</h1>
-          <p className="mt-1 flex items-center gap-2 text-[13px] text-muted-foreground">
-            {profile?.businessName ?? 'Apex Electronics'}
-            <Badge variant="success">{profile?.verificationStatus ?? 'Verified'}</Badge>
-          </p>
-        </div>
-        <div className="flex gap-1.5">
-          <Link
-            to="/merchant/listings"
-            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
-          >
-            Manage listings ({listings.length})
-          </Link>
-          <Link to="/merchant/orders" className={cn(buttonVariants({ size: 'sm' }))}>
-            Fulfill orders ({orders.length})
-          </Link>
-        </div>
-      </div>
+    <div className="mx-auto max-w-screen-2xl space-y-5 p-4 sm:p-6">
+      <DashboardHeader
+        merchant
+        title={profile?.businessName ?? 'Store overview'}
+        subtitle={profile?.verificationStatus ?? user.email}
+        actions={[
+          { to: '/merchant/listings', label: 'Manage listings' },
+          { to: '/merchant/orders', label: 'View orders' },
+        ]}
+      />
 
       {error && (
         <Alert tone="error" title="Could not load dashboard data">
@@ -167,9 +123,17 @@ export const MerchantDashboard = () => {
           </CardContent>
         </Card>
         <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
-          <KpiCard label="Active listings" value={String(listings.length)} hint="synced" />
+          <KpiCard
+            label="Active listings"
+            value={String(listings.filter((l) => l.status === 'ACTIVE').length)}
+            hint={listings.length + ' total'}
+          />
           <KpiCard label="Sellable units" value={`${totalStock}`} hint="across listings" />
-          <KpiCard label="Open orders" value={String(orders.length)} hint="to fulfill" />
+          <KpiCard
+            label="Open orders"
+            value={String(orders.filter((o) => ['PAID', 'PROCESSING'].includes(o.status)).length)}
+            hint="to fulfill"
+          />
         </div>
       </div>
 

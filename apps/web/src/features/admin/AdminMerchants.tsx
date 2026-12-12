@@ -55,27 +55,8 @@ export const AdminMerchants = () => {
       const data = await apiClient<MerchantAccountDto[]>('/merchants');
       setMerchants(Array.isArray(data) ? data : []);
     } catch {
-      // Fallback with active demo tenants if DB freshly wiped
-      setMerchants([
-        {
-          id: 'm-apex-1',
-          tenantId: 'tenant-merchant-1',
-          businessName: 'Apex Electronics Store',
-          legalName: 'Apex Retail Private Limited',
-          contactEmail: 'merchant@example.com',
-          verificationStatus: 'VERIFIED',
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'm-beta-2',
-          tenantId: 'tenant-merchant-2',
-          businessName: 'Beta Retail Gadgets',
-          legalName: 'Beta Solutions LLP',
-          contactEmail: 'beta@example.com',
-          verificationStatus: 'SUBMITTED',
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      setMerchants([]);
+      setError('Could not load merchants data. Please try again.');
     } finally {
       setIsLoading(false);
     }

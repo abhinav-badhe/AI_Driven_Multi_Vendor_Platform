@@ -12,7 +12,7 @@ import { cn } from '../lib/utils';
 // Compact storefront topbar: utilitarian, left-aligned, no hero nav.
 export const CustomerLayout = () => {
   const { itemCount } = useCart();
-  const { isAuthenticated, user, logout, login } = useAuth();
+  const { isAuthenticated, user, logout } = useAuth();
   const [navSearch, setNavSearch] = useState('');
   const navigate = useNavigate();
 
@@ -66,16 +66,6 @@ export const CustomerLayout = () => {
                 </Link>
               </>
             )}
-            {user?.role === 'MERCHANT' && (
-              <Link to="/merchant" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
-                Seller hub
-              </Link>
-            )}
-            {user?.role === 'ADMINISTRATOR' && (
-              <Link to="/admin" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
-                Admin
-              </Link>
-            )}
             <Link to="/wishlist" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
               <Heart aria-hidden />
               Wishlist
@@ -115,48 +105,9 @@ export const CustomerLayout = () => {
                 </Button>
               </>
             ) : (
-              <>
-                <div className="hidden items-center gap-1 md:flex">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs h-7 px-2 border border-dashed border-border"
-                    onClick={async () => {
-                      await login({ email: 'customer@example.com', password: 'password123' });
-                    }}
-                  >
-                    Demo Customer
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs h-7 px-2 border border-dashed border-border"
-                    onClick={async () => {
-                      await login({ email: 'merchant@example.com', password: 'password123' });
-                      navigate('/merchant');
-                    }}
-                  >
-                    Demo Merchant
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs h-7 px-2 border border-dashed border-primary/40 text-primary font-medium"
-                    onClick={async () => {
-                      await login({
-                        email: 'leonsintegration@gmail.com',
-                        password: 'Password@2163',
-                      });
-                      navigate('/admin');
-                    }}
-                  >
-                    Demo Admin
-                  </Button>
-                </div>
-                <Link to="/account" className={cn(buttonVariants({ size: 'sm' }))}>
-                  Sign in
-                </Link>
-              </>
+              <Link to="/login" className={cn(buttonVariants({ size: 'sm' }))}>
+                Sign in
+              </Link>
             )}
           </div>
         </div>

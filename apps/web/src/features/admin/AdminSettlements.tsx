@@ -29,19 +29,8 @@ export interface SettlementRecordDto {
 }
 
 export const AdminSettlements = () => {
-  const [settlements, setSettlements] = useState<SettlementRecordDto[]>([
-    {
-      id: 'set-apex-001',
-      merchantId: 'tenant-merchant-1',
-      currency: 'INR',
-      periodStart: new Date(Date.now() - 7 * 86400000).toISOString(),
-      periodEnd: new Date().toISOString(),
-      netPayoutAmountMinor: 18450000,
-      status: 'CALCULATED',
-      createdAt: new Date().toISOString(),
-    },
-  ]);
-  const [calcMerchantId, setCalcMerchantId] = useState('tenant-merchant-1');
+  const [settlements, setSettlements] = useState<SettlementRecordDto[]>([]);
+  const [calcMerchantId, setCalcMerchantId] = useState('');
   const [isCalculating, setIsCalculating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -140,7 +129,7 @@ export const AdminSettlements = () => {
               {formatMoney(totalPayout, 'INR')}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Net seller funds across all settlement cycles
+              Settlement runs calculated in this session
             </p>
           </CardContent>
         </Card>
@@ -151,7 +140,10 @@ export const AdminSettlements = () => {
             hint="generated batches"
           />
           <KpiCard label="Disbursements" value={String(approvedCount)} hint="approved / paid" />
-          <KpiCard label="Ledger status" value="Balanced" hint="Σ Debits = Σ Credits" />
+          <KpiCard
+            label="Awaiting approval"
+            value={String(settlements.filter((s) => s.status === 'CALCULATED').length)}
+          />
         </div>
       </div>
 
@@ -173,7 +165,7 @@ export const AdminSettlements = () => {
               <Input
                 value={calcMerchantId}
                 onChange={(e) => setCalcMerchantId(e.target.value)}
-                placeholder="Merchant Tenant ID (e.g., tenant-merchant-1)"
+                placeholder="Merchant tenant ID"
                 className="h-8 text-xs"
               />
             </div>

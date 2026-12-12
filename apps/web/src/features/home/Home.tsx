@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PackageSearch, Truck, Sparkles } from 'lucide-react';
 import { catalogApi, type Category } from '../catalog/api/catalog';
 import { searchApi, type SearchProductResultDto } from '../search/api/search';
@@ -20,7 +20,8 @@ import { formatPrice } from '../../lib/format';
 import { cn } from '../../lib/utils';
 
 export const Home = () => {
-  const { isAuthenticated, login } = useAuth();
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const { cart, addItem, updateQuantity, removeItem } = useCart();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<SearchProductResultDto[]>([]);
@@ -149,7 +150,7 @@ export const Home = () => {
     setActionLoadingId(listingId);
     try {
       if (!isAuthenticated) {
-        await login({ email: 'customer@example.com', password: 'password123' });
+        return navigate('/login');
       }
       await addItem(
         listingId,

@@ -166,13 +166,22 @@ export function registerIdentityRoutes(
 
   // POST /auth/login
   app.post('/auth/login', { preHandler: rateLimitHook }, async (request, reply) => {
-    const body = request.body as { email?: unknown; password?: unknown };
+    const body = request.body as { email?: unknown; password?: unknown; role?: unknown };
 
     if (typeof body.email !== 'string') throw new ValidationError('email is required');
     if (typeof body.password !== 'string') throw new ValidationError('password is required');
 
+    const role = body.role;
+    if (
+      role !== undefined &&
+      role !== 'CUSTOMER' &&
+      role !== 'MERCHANT' &&
+      role !== 'ADMINISTRATOR'
+    ) {
+      throw new ValidationError('Invalid sign-in role');
+    }
     const result = await identityService.login(
-      { email: body.email, password: body.password },
+      { email: body.email.trim().toLowerCase(), password: body.password, role },
       {
         ip: request.ip,
         userAgent: request.headers['user-agent'],

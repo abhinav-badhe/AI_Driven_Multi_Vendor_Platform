@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   Bell,
   MailCheck,
@@ -39,9 +39,19 @@ interface NotificationPrefDto {
 
 type Tab = 'profile' | 'security' | 'preferences' | 'addresses' | 'alerts';
 
+type Portal = NonNullable<LoginCredentials['role']>;
 export const AccountPage = ({
-  redirectAfterLogin = false,
-}: { redirectAfterLogin?: boolean } = {}) => {
+  portal,
+  redirectAfterLogin = !!portal,
+  signup = false,
+}: {
+  portal?: Portal;
+  redirectAfterLogin?: boolean;
+  signup?: boolean;
+} = {}) => {
+  const admin = portal === 'ADMINISTRATOR';
+  const title = admin ? 'Admin' : portal === 'MERCHANT' ? 'Merchant' : 'User';
+  const [visible, setVisible] = useState(false);
   const navigate = useNavigate();
   const {
     isAuthenticated,
@@ -55,11 +65,13 @@ export const AccountPage = ({
     isLoading,
   } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('profile');
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>(
+    signup && !admin ? 'signup' : 'signin',
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [storeName, setStoreName] = useState('');
-  const [signupRole, setSignupRole] = useState<'CUSTOMER' | 'MERCHANT'>('CUSTOMER');
+  const signupRole = portal === 'MERCHANT' ? 'MERCHANT' : 'CUSTOMER';
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [needsVerificationEmail, setNeedsVerificationEmail] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -669,6 +681,7 @@ export const AccountPage = ({
     );
   }
 
+  if (!portal) return <Navigate to="/login" replace />;
   const doLoginAndRedirect = async (creds: LoginCredentials) => {
     const outcome = await login(creds);
     if (outcome && 'requires2FA' in outcome && outcome.requires2FA) {
@@ -680,38 +693,6 @@ export const AccountPage = ({
       if (me.role === 'MERCHANT') navigate('/merchant');
       else if (me.role === 'ADMINISTRATOR') navigate('/admin');
       else navigate('/orders');
-    }
-  };
-
-  const handleDemoLogin = async (role: 'CUSTOMER' | 'MERCHANT' | 'ADMINISTRATOR') => {
-    setError('');
-    setNeedsVerificationEmail(null);
-    let creds: LoginCredentials;
-    let targetPath = '/';
-
-    if (role === 'ADMINISTRATOR') {
-      creds = { email: 'leonsintegration@gmail.com', password: 'Password@2163' };
-      targetPath = '/admin';
-    } else if (role === 'MERCHANT') {
-      creds = { email: 'merchant@example.com', password: 'password123' };
-      targetPath = '/merchant';
-    } else {
-      creds = { email: 'customer@example.com', password: 'password123' };
-      targetPath = '/orders';
-    }
-
-    setIsSubmitting(true);
-    try {
-      const outcome = await login(creds);
-      if (outcome && 'requires2FA' in outcome && outcome.requires2FA) {
-        setTwoFactorChallenge({ tempToken: outcome.tempToken });
-        return;
-      }
-      navigate(targetPath);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Demo sign in failed.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -742,7 +723,7 @@ export const AccountPage = ({
     setNeedsVerificationEmail(null);
     setIsSubmitting(true);
     try {
-      await doLoginAndRedirect({ email, password });
+      await doLoginAndRedirect({ email: email.trim(), password, role: portal });
     } catch (err: unknown) {
       if (isEmailNotVerifiedError(err)) {
         setNeedsVerificationEmail(email);
@@ -838,9 +819,38 @@ export const AccountPage = ({
   }
 
   return (
-    <div className="mx-auto w-full max-w-md p-4">
-      <Card>
-        <CardContent className="p-4">
+    <div className="mx-auto w-full max-w-md px-5 py-12 sm:py-20">
+      <Link
+        className="mb-5 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        to={admin ? '/' : '/login'}
+      >
+        <ArrowLeft size={16} />
+        {admin ? 'Storefront' : 'Switch account type'}
+      </Link>
+      <Card className="overflow-hidden rounded-2xl shadow-lg shadow-slate-900/5">
+        <header className={cn('p-6 text-white', admin ? 'bg-slate-950' : 'bg-emerald-950')}>
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-emerald-200">
+            {admin ? <ShieldCheck size={18} /> : <UserRound size={18} />} Commerce
+          </div>
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight">
+            {title}{' '}
+            {isForgotPassword
+              ? 'password reset'
+              : twoFactorChallenge
+                ? 'verification'
+                : authMode === 'signin'
+                  ? 'sign in'
+                  : 'registration'}
+          </h1>
+          <p className="mt-1 text-sm text-white/80">
+            {admin
+              ? 'Restricted to platform administrators.'
+              : portal === 'MERCHANT'
+                ? 'Manage your catalog, inventory and orders.'
+                : 'Track orders, save products and manage your account.'}
+          </p>
+        </header>
+        <CardContent className="p-6">
           {twoFactorChallenge ? (
             <form onSubmit={handleVerify2FA} className="flex flex-col gap-3">
               <div className="rounded-lg border border-border p-3.5 bg-muted/40">
@@ -949,36 +959,38 @@ export const AccountPage = ({
             </form>
           ) : (
             <>
-              <div
-                className="flex gap-1 rounded-md bg-muted p-1"
-                role="tablist"
-                aria-label="Sign in or create account"
-              >
-                {(
-                  [
-                    { id: 'signin', label: 'Sign in' },
-                    { id: 'signup', label: 'Create account' },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={authMode === m.id}
-                    onClick={() => {
-                      setAuthMode(m.id);
-                      setError('');
-                      setNeedsVerificationEmail(null);
-                    }}
-                    className={cn(
-                      'flex-1 rounded px-2 py-1.5 text-[13px] font-medium',
-                      authMode === m.id ? 'bg-background shadow-sm' : 'text-muted-foreground',
-                    )}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
+              {!admin && (
+                <div
+                  className="flex gap-1 rounded-md bg-muted p-1"
+                  role="tablist"
+                  aria-label="Sign in or create account"
+                >
+                  {(
+                    [
+                      { id: 'signin', label: 'Sign in' },
+                      { id: 'signup', label: 'Create account' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={authMode === m.id}
+                      onClick={() => {
+                        setAuthMode(m.id);
+                        setError('');
+                        setNeedsVerificationEmail(null);
+                      }}
+                      className={cn(
+                        'flex-1 rounded px-2 py-1.5 text-[13px] font-medium',
+                        authMode === m.id ? 'bg-background shadow-sm' : 'text-muted-foreground',
+                      )}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {error && (
                 <div className="mt-3">
@@ -1004,6 +1016,8 @@ export const AccountPage = ({
                     <Label htmlFor="login-email">Email</Label>
                     <Input
                       id="login-email"
+                      autoComplete="username"
+                      className="h-11"
                       type="email"
                       placeholder="you@example.com"
                       value={email}
@@ -1027,16 +1041,28 @@ export const AccountPage = ({
                         Forgot password?
                       </button>
                     </div>
-                    <Input
-                      id="login-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                    />
+                    <div className="relative">
+                      <Input
+                        id="login-password"
+                        type={visible ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        className="h-11 pr-16"
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                      />
+                      <button
+                        type="button"
+                        aria-label={visible ? 'Hide password' : 'Show password'}
+                        onClick={() => setVisible(!visible)}
+                        className="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-emerald-800"
+                      >
+                        {visible ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
                   </div>
-                  <Button type="submit" disabled={isSubmitting}>
+                  <Button type="submit" className="h-11 mt-2" disabled={isSubmitting}>
                     {isSubmitting ? 'Signing in…' : 'Sign in'}
                   </Button>
                 </form>
@@ -1065,19 +1091,7 @@ export const AccountPage = ({
                       required
                     />
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor="signup-role">I want to</Label>
-                      <select
-                        id="signup-role"
-                        value={signupRole}
-                        onChange={(e) => setSignupRole(e.target.value as 'CUSTOMER' | 'MERCHANT')}
-                        className="h-8 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus-visible:border-ring"
-                      >
-                        <option value="CUSTOMER">Shop</option>
-                        <option value="MERCHANT">Sell</option>
-                      </select>
-                    </div>
+                  <div>
                     <div className="flex flex-col gap-1">
                       <Label htmlFor="signup-store">
                         {signupRole === 'MERCHANT' ? 'Store name' : 'Display name'}
@@ -1101,67 +1115,6 @@ export const AccountPage = ({
                   </p>
                 </form>
               )}
-
-              <div className="mt-5 border-t border-border pt-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Instant Demo Sign-in
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">Click to log in</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => handleDemoLogin('CUSTOMER')}
-                    className="flex flex-col items-start p-2.5 rounded-lg border border-border bg-card hover:bg-accent/40 hover:border-primary/40 transition-all text-left"
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-semibold text-xs text-foreground">Demo Customer</span>
-                      <span className="text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground">
-                        Buyer
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground truncate w-full mt-0.5">
-                      customer@example.com
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => handleDemoLogin('MERCHANT')}
-                    className="flex flex-col items-start p-2.5 rounded-lg border border-border bg-card hover:bg-accent/40 hover:border-primary/40 transition-all text-left"
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-semibold text-xs text-foreground">Demo Merchant</span>
-                      <span className="text-[10px] px-1 py-0.5 rounded bg-muted text-muted-foreground">
-                        Seller
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground truncate w-full mt-0.5">
-                      merchant@example.com
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => handleDemoLogin('ADMINISTRATOR')}
-                    className="flex flex-col items-start p-2.5 rounded-lg border border-border bg-card hover:bg-accent/40 hover:border-primary/40 transition-all text-left"
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-semibold text-xs text-primary">Demo Admin</span>
-                      <span className="text-[10px] px-1 py-0.5 rounded bg-primary/10 text-primary font-medium">
-                        Platform
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground truncate w-full mt-0.5">
-                      leonsintegration@...
-                    </span>
-                  </button>
-                </div>
-              </div>
             </>
           )}
         </CardContent>

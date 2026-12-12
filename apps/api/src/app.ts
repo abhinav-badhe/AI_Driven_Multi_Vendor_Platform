@@ -15,7 +15,6 @@ import { CacheService } from './infra/redis/cache.js';
 import { CompositeRateLimiter } from './http/rate-limiter.js';
 import { PostgresPoolConnection, type DatabaseConnection } from './infra/database/connection.js';
 import { MigrationRunner } from './infra/database/migrations/runner.js';
-import { seedDemoData } from './infra/database/seed.js';
 import {
   identityModule,
   type IIdentityActorResolver,
@@ -210,7 +209,7 @@ export interface AppDependencies {
 
 export async function buildApp(dependencies: AppDependencies): Promise<FastifyInstance> {
   const { config } = dependencies;
-  // The deployed API owns migrations, demo seeding and scheduled work on Render.
+  // The deployed API owns migrations and scheduled work on Render.
   const sharedRenderDb =
     config.app.nodeEnv !== 'production' && config.postgres.host.endsWith('.render.com');
   const runWorkers = !sharedRenderDb && config.app.nodeEnv !== 'test';
@@ -259,7 +258,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     }
     const runner = new MigrationRunner(migrationsDir);
     await runner.up(dbConn);
-    await seedDemoData(dbConn, rootLogger);
   }
 
   const securityAuditService =
@@ -920,7 +918,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     return {
       name: 'AI-Driven Multi-Vendor Predictive Commerce Platform API',
       status: 'online',
-      version: '0.1.0',
+      version: '0.2.0',
       health: '/health',
       live: '/live',
       frontend: config.notifications.frontendUrl || 'http://localhost:3000',

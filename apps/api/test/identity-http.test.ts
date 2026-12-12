@@ -41,6 +41,20 @@ describe('Identity HTTP Routes (Browser Contract)', () => {
     await db.close();
   });
 
+  it('rejects a merchant at other portals before issuing a session', async () => {
+    const email = 'portal@example.com';
+    await registerVerified(email, 'password123');
+    for (const role of ['ADMINISTRATOR', 'CUSTOMER']) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        payload: { email, password: 'password123', role },
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.cookies).toHaveLength(0);
+    }
+  });
+
   it('1. successful login returns access token and sets HttpOnly refresh cookie', async () => {
     await registerVerified('test@example.com', 'password123');
 

@@ -19,7 +19,7 @@ import { Table, THead, TH, TD } from '../../components/ui/table';
 import { cn } from '../../lib/utils';
 
 interface OutboxEvent {
-  id: string;
+  eventId: string;
   eventType: string;
   aggregateId?: string;
   status?: string;
@@ -41,33 +41,11 @@ export const AdminEvents = () => {
       const res = await apiClient<unknown>('/events/outbox?limit=50');
       const list = Array.isArray(res)
         ? (res as OutboxEvent[])
-        : ((res as { events?: OutboxEvent[] }).events ?? []);
+        : ((res as { items?: OutboxEvent[] }).items ?? []);
       setEvents(list);
     } catch {
-      // Fallback clean demonstration events
-      setEvents([
-        {
-          id: 'evt-001',
-          eventType: 'ORDER_CREATED',
-          aggregateId: 'ord-test-1',
-          status: 'PROCESSED',
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'evt-002',
-          eventType: 'PAYMENT_CAPTURED',
-          aggregateId: 'pay-test-1',
-          status: 'PROCESSED',
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'evt-003',
-          eventType: 'INVENTORY_RESERVED',
-          aggregateId: 'inv-test-1',
-          status: 'PROCESSED',
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      setEvents([]);
+      setError('Could not load events data. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -78,8 +56,6 @@ export const AdminEvents = () => {
     loadEvents();
   }, [user]);
 
-  if (user?.role !== 'ADMINISTRATOR') return <Navigate to="/account" replace />;
-
   const eventTypes = useMemo(() => ['ALL', ...new Set(events.map((e) => e.eventType))], [events]);
 
   const filtered = useMemo(() => {
@@ -87,7 +63,8 @@ export const AdminEvents = () => {
     return events.filter((e) => e.eventType === typeFilter);
   }, [events, typeFilter]);
 
-  const processedCount = events.filter((e) => e.status === 'PROCESSED' || !e.status).length;
+  if (user?.role !== 'ADMINISTRATOR') return <Navigate to="/account" replace />;
+  const processedCount = events.filter((e) => e.status === 'PUBLISHED').length;
 
   return (
     <div className="space-y-4 p-4">
@@ -117,19 +94,22 @@ export const AdminEvents = () => {
       <div className="grid gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Event bus throughput</p>
+            <p className="text-xs text-muted-foreground">Recent outbox events</p>
             <p className="tnum mt-1 text-2xl font-semibold tracking-tight">
-              {events.length} dispatched
+              {events.length} recorded
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Guaranteed at-least-once outbox delivery
-            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Latest 50 events</p>
           </CardContent>
         </Card>
         <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
           <KpiCard label="Processed events" value={String(processedCount)} hint="committed" />
           <KpiCard label="Event types" value={String(eventTypes.length - 1)} hint="domain topics" />
-          <KpiCard label="Delivery status" value="Active" hint="zero lag" />
+          <KpiCard
+            label="Failed deliveries"
+            value={String(
+              events.filter((e) => e.status === 'FAILED' || e.status === 'DEAD_LETTERED').length,
+            )}
+          />
         </div>
       </div>
 
@@ -179,14 +159,16 @@ export const AdminEvents = () => {
               </THead>
               <tbody>
                 {filtered.map((e) => (
-                  <tr key={e.id}>
-                    <TD className="font-mono text-xs font-medium">#{e.id.slice(0, 10)}</TD>
+                  <tr key={e.eventId}>
+                    <TD className="font-mono text-xs font-medium">#{e.eventId.slice(0, 10)}</TD>
                     <TD className="text-xs font-semibold">{e.eventType}</TD>
                     <TD className="font-mono text-xs text-muted-foreground">
                       {e.aggregateId || '—'}
                     </TD>
                     <TD>
-                      <Badge variant="success">{e.status || 'PROCESSED'}</Badge>
+                      <Badge variant={e.status === 'PUBLISHED' ? 'success' : 'outline'}>
+                        {e.status}
+                      </Badge>
                     </TD>
                     <TD className="text-right text-xs text-muted-foreground">
                       {e.createdAt ? new Date(e.createdAt).toLocaleString() : '—'}

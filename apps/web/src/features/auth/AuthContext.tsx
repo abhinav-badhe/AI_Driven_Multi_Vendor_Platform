@@ -1,5 +1,11 @@
 import { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
-import { setAuthData, setAuthFailureHandler, apiClient, ApiError } from '../../api/client';
+import {
+  API_BASE,
+  setAuthData,
+  setAuthFailureHandler,
+  apiClient,
+  ApiError,
+} from '../../api/client';
 
 export interface UserContext {
   userId: string;
@@ -9,6 +15,7 @@ export interface UserContext {
 }
 
 export interface LoginCredentials {
+  role?: 'CUSTOMER' | 'MERCHANT' | 'ADMINISTRATOR';
   email: string;
   password: string;
 }
@@ -72,7 +79,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!restorePromise) {
       restorePromise = (async (): Promise<UserContext | null> => {
         try {
-          const refreshRes = await fetch('/api/auth/refresh', {
+          const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
             method: 'POST',
             credentials: 'include',
           });

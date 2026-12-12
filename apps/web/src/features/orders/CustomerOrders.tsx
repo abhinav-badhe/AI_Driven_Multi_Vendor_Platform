@@ -31,7 +31,7 @@ export interface CustomerShipmentDto {
 }
 
 export const CustomerOrders = () => {
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [orders, setOrders] = useState<CustomerOrderDto[]>([]);
   const [returns, setReturns] = useState<ReturnDto[]>([]);
@@ -124,16 +124,8 @@ export const CustomerOrders = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2.5">
-            <Button
-              size="sm"
-              onClick={async () => {
-                await login({ email: 'customer@example.com', password: 'password123' });
-              }}
-            >
-              Sign in as Demo Customer
-            </Button>
-            <Link to="/account" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
-              Sign in with Other Account
+            <Link to="/login" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+              Sign in
             </Link>
           </CardContent>
         </Card>

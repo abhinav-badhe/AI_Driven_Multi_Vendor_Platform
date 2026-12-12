@@ -237,9 +237,8 @@ export async function apiClient<T>(path: string, options: RequestInit = {}): Pro
   return data;
 }
 
-const API_BASE = import.meta.env.VITE_API_URL
-  ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
-  : '/api';
+// Keep refresh cookies on the same origin through the Vite and Vercel rewrites.
+export const API_BASE = '/api';
 
 async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);

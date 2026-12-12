@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type FormEvent } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { SearchX } from 'lucide-react';
 import { searchApi, type SearchResponseDto, type SearchSortBy } from './api/search';
 import { useCart } from '../cart/CartContext';
@@ -16,7 +16,8 @@ import { cn } from '../../lib/utils';
 
 export const SearchPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isAuthenticated, login } = useAuth();
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const { cart, addItem, updateQuantity, removeItem } = useCart();
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
@@ -46,7 +47,7 @@ export const SearchPage = () => {
     setActionLoadingId(listingId);
     try {
       if (!isAuthenticated) {
-        await login({ email: 'customer@example.com', password: 'password123' });
+        return navigate('/login');
       }
       await addItem(
         listingId,

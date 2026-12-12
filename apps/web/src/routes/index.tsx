@@ -1,3 +1,4 @@
+import { SignInChoice } from '../features/auth/SignInChoice';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../features/auth/AuthContext';
 import { CartProvider } from '../features/cart/CartContext';
@@ -75,10 +76,14 @@ export const AppRoutes = () => {
               <Route path="account" element={<AccountPage />} />
               <Route path="verify-email" element={<VerifyEmailPage />} />
               <Route path="reset-password" element={<ResetPasswordPage />} />
-              {/* /login and /register redirect-aware aliases */}
-              <Route path="login" element={<AccountPage redirectAfterLogin />} />
-              <Route path="register" element={<AccountPage redirectAfterLogin />} />
             </Route>
+            <Route path="/login" element={<SignInChoice />} />
+            <Route path="/register" element={<AccountPage portal="CUSTOMER" signup />} />
+            <Route path="/user-sign-in" element={<AccountPage key="user" portal="CUSTOMER" />} />
+            <Route
+              path="/merchant-sign-in"
+              element={<AccountPage key="merchant" portal="MERCHANT" />}
+            />
 
             {/* Merchant Seller Hub Routes */}
             <Route path="/merchant" element={<MerchantLayout />}>

@@ -11,7 +11,8 @@ export const MerchantLayout = () => {
     return <div className="p-4 text-sm text-muted-foreground">Loading…</div>;
   }
 
-  if (!isAuthenticated || user?.role !== 'MERCHANT') {
+  if (!isAuthenticated) return <Navigate to="/merchant-sign-in" replace />;
+  if (user?.role !== 'MERCHANT') {
     return <Navigate to="/account" replace />;
   }
 

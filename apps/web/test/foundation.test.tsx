@@ -58,7 +58,7 @@ describe('Frontend Foundation', () => {
               <Route path="/merchant" element={<MerchantLayout />}>
                 <Route index element={<div>Merchant Content</div>} />
               </Route>
-              <Route path="/account" element={<div>Account Login Shell</div>} />
+              <Route path="/merchant-sign-in" element={<div>Account Login Shell</div>} />
             </Routes>
           </MemoryRouter>
         </AuthProvider>,
@@ -68,7 +68,7 @@ describe('Frontend Foundation', () => {
     expect(screen.queryByText('Merchant Content')).toBeNull();
   });
 
-  it('4. Admin route protection exists (redirects unauthenticated)', async () => {
+  it('4. Admin route shows the sign-in gate to guests', async () => {
     await act(async () => {
       render(
         <AuthProvider>
@@ -77,13 +77,12 @@ describe('Frontend Foundation', () => {
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<div>Admin Content</div>} />
               </Route>
-              <Route path="/account" element={<div>Account Login Shell</div>} />
             </Routes>
           </MemoryRouter>
         </AuthProvider>,
       );
     });
-    await waitFor(() => screen.getByText('Account Login Shell'));
+    await screen.findByRole('heading', { name: 'Admin sign in' });
     expect(screen.queryByText('Admin Content')).toBeNull();
   });
 

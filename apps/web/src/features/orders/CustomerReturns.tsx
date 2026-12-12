@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { apiClient } from '../../api/client';
-import { Button, buttonVariants } from '../../components/ui/button';
+import { buttonVariants } from '../../components/ui/button';
 import {
   Card,
   CardContent,
@@ -34,7 +34,7 @@ const statusVariant = (status: CustomerReturnDto['status']) => {
 };
 
 export const CustomerReturns = () => {
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [returns, setReturns] = useState<CustomerReturnDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -69,16 +69,8 @@ export const CustomerReturns = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2.5">
-            <Button
-              size="sm"
-              onClick={async () => {
-                await login({ email: 'customer@example.com', password: 'password123' });
-              }}
-            >
-              Sign in as Demo Customer
-            </Button>
-            <Link to="/account" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
-              Sign in with Other Account
+            <Link to="/login" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+              Sign in
             </Link>
           </CardContent>
         </Card>
