@@ -78,7 +78,15 @@ export const merchantApi = {
   },
 
   getMyListings: async (): Promise<MerchantListingDto[]> => {
-    return apiClient<MerchantListingDto[]>('/listings/me');
+    const listings: MerchantListingDto[] = [];
+    const limit = 100;
+    while (true) {
+      const page = await apiClient<MerchantListingDto[]>(
+        `/listings/me?limit=${limit}&offset=${listings.length}`,
+      );
+      listings.push(...page);
+      if (page.length < limit) return listings;
+    }
   },
 
   getMyListingDetails: async (): Promise<MerchantListingDetailDto[]> => {

@@ -43,7 +43,11 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: LoginCredentials) => Promise<LoginResult>;
-  verify2FALogin: (tempToken: string, code: string) => Promise<UserContext>;
+  verify2FALogin: (
+    tempToken: string,
+    code: string,
+    role?: LoginCredentials['role'],
+  ) => Promise<UserContext>;
   register: (data: RegisterData) => Promise<RegisterResult>;
   verifyEmail: (token: string) => Promise<void>;
   resendVerification: (email: string) => Promise<void>;
@@ -113,6 +117,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [clearAuth]);
 
+  const finishLogin = useCallback(
+    async (token: string, role?: LoginCredentials['role']) => {
+      setAuthData(token, null);
+      try {
+        const me = await apiClient<UserContext>('/auth/me');
+        if (role && me.role !== role) {
+          await apiClient('/auth/logout', { method: 'POST' });
+          throw new Error('Choose the sign-in page for your account type.');
+        }
+        setAuthData(token, me.tenantId);
+        setUser(me);
+        return me;
+      } catch (err) {
+        clearAuth();
+        throw err;
+      }
+    },
+    [clearAuth],
+  );
+
   const login = useCallback(
     async (credentials: LoginCredentials): Promise<LoginResult> => {
       const res = await apiClient<{
@@ -132,28 +156,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         throw new Error('Login failed: invalid response from server');
       }
 
-      setAuthData(res.accessToken, null);
-      const me = await apiClient<UserContext>('/auth/me');
-      setAuthData(res.accessToken, me.tenantId);
-      setUser(me);
-      return me;
+      return finishLogin(res.accessToken, credentials.role);
     },
-    [setUser],
+    [finishLogin],
   );
 
   const verify2FALogin = useCallback(
-    async (tempToken: string, code: string): Promise<UserContext> => {
+    async (
+      tempToken: string,
+      code: string,
+      role?: LoginCredentials['role'],
+    ): Promise<UserContext> => {
       const res = await apiClient<{ accessToken: string }>('/auth/2fa/verify-login', {
         method: 'POST',
         body: JSON.stringify({ tempToken, code: code.trim() }),
       });
-      setAuthData(res.accessToken, null);
-      const me = await apiClient<UserContext>('/auth/me');
-      setAuthData(res.accessToken, me.tenantId);
-      setUser(me);
-      return me;
+      return finishLogin(res.accessToken, role);
     },
-    [setUser],
+    [finishLogin],
   );
 
   const register = useCallback(async (data: RegisterData): Promise<RegisterResult> => {

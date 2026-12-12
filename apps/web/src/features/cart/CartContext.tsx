@@ -50,7 +50,8 @@ type MutationOutcome<T> =
   { ok: true; result: T; isLatest: boolean } | { ok: false; error: unknown; isLatest: boolean };
 
 export const CartProvider = ({ children }: { children: ReactNode }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const canShop = isAuthenticated && user?.role === 'CUSTOMER';
   const [cart, setCart] = useState<CartDto | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [pendingMutations, setPendingMutations] = useState(0);
@@ -60,7 +61,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   const generationRef = useRef(0);
 
   const refreshCart = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!canShop) {
       setCart(null);
       return;
     }
@@ -74,7 +75,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [canShop]);
 
   useEffect(() => {
     refreshCart();

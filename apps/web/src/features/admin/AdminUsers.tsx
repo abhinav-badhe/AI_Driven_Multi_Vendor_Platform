@@ -21,6 +21,7 @@ import { cn } from '../../lib/utils';
 
 interface UserRecord {
   id: string;
+  isActive: boolean;
   email: string;
   role: string;
   tenantId: string;
@@ -153,7 +154,7 @@ export const AdminUsers = () => {
                 onChange={(e) => setRoleFilter(e.target.value)}
                 className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground outline-none focus-visible:border-ring"
               >
-                {['ALL', 'CUSTOMER', 'MERCHANT', 'ADMINISTRATOR'].map((r) => (
+                {['ALL', 'CUSTOMER', 'MERCHANT', 'ADMINISTRATOR', 'UNASSIGNED'].map((r) => (
                   <option key={r} value={r}>
                     {r === 'ALL' ? 'All roles' : r}
                   </option>
@@ -188,6 +189,7 @@ export const AdminUsers = () => {
                   <TH>User ID</TH>
                   <TH>Tenant ID</TH>
                   <TH>Assigned Role</TH>
+                  <TH>Status</TH>
                   <TH className="text-right">Created</TH>
                 </tr>
               </THead>
@@ -199,6 +201,11 @@ export const AdminUsers = () => {
                     <TD className="font-mono text-xs text-muted-foreground">{u.tenantId}</TD>
                     <TD>
                       <Badge variant={roleVariant(u.role)}>{u.role}</Badge>
+                    </TD>
+                    <TD>
+                      <Badge variant={u.isActive ? 'success' : 'outline'}>
+                        {u.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
                     </TD>
                     <TD className="text-right text-xs text-muted-foreground">
                       {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}

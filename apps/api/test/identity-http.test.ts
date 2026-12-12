@@ -55,6 +55,26 @@ describe('Identity HTTP Routes (Browser Contract)', () => {
     }
   });
 
+  it('excludes suspended roles when listing accounts with historical memberships', async () => {
+    await registerVerified('history@example.com');
+    const { rows } = await db.query<{ id: string }>('SELECT id FROM users');
+    const userId = rows[0]!.id;
+    await db.query(
+      "INSERT INTO tenants (id, type, name, status) VALUES ('former', 'CUSTOMER', 'Former', 'ACTIVE')",
+    );
+    await db.query(
+      "INSERT INTO tenant_memberships (id,tenant_id,user_id,role,status) VALUES ('past','former',$1,'CUSTOMER','SUSPENDED')",
+      [userId],
+    );
+    const users = await service.listUsers({
+      userId: 'admin',
+      tenantId: 'platform',
+      role: 'ADMINISTRATOR',
+    });
+    expect(users).toHaveLength(1);
+    expect(users[0]).toMatchObject({ id: userId, role: 'MERCHANT' });
+  });
+
   it('1. successful login returns access token and sets HttpOnly refresh cookie', async () => {
     await registerVerified('test@example.com', 'password123');
 

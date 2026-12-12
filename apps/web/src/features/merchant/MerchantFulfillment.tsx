@@ -71,13 +71,7 @@ const statusVariant = (s: ShipmentStatus) =>
         ? ('warning' as const)
         : ('outline' as const);
 
-const CARRIERS = [
-  'BlueDart Express',
-  'Delhivery Surface',
-  'Shippo Sandbox',
-  'FedEx Priority',
-  'DHL Express',
-];
+const CARRIERS = ['BlueDart Express', 'Delhivery Surface', 'FedEx Priority', 'DHL Express'];
 
 const STATUS_FILTERS: Array<{ label: string; value: ShipmentStatus | 'ALL' }> = [
   { label: 'All', value: 'ALL' },

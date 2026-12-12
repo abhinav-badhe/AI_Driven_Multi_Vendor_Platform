@@ -354,7 +354,7 @@ export class IdentityRepository {
     }>(
       `SELECT u.id, u.email, tm.role, tm.tenant_id, u.status, u.created_at
        FROM users u
-       LEFT JOIN tenant_memberships tm ON tm.user_id = u.id
+       LEFT JOIN tenant_memberships tm ON tm.user_id = u.id AND tm.status = 'ACTIVE'
        ORDER BY u.created_at DESC
        LIMIT $1`,
       [limit],
@@ -362,7 +362,7 @@ export class IdentityRepository {
     return res.rows.map((r) => ({
       id: r.id,
       email: r.email,
-      role: r.role ?? 'CUSTOMER',
+      role: r.role ?? 'UNASSIGNED',
       tenantId: r.tenant_id ?? '',
       createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
       isActive: r.status === 'ACTIVE',

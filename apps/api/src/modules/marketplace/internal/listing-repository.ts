@@ -117,7 +117,7 @@ export class ListingRepository {
       `SELECT id, tenant_id, sku_id, price_amount, currency, compare_at_price, status, created_at, updated_at
        FROM merchant_listings
        WHERE ${conditions.join(' AND ')}
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC, id DESC
        LIMIT ${limitParam} OFFSET ${offsetParam}`,
       params,
     );

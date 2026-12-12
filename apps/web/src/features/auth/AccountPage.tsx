@@ -702,7 +702,7 @@ export const AccountPage = ({
     setError('');
     setIsVerifying2FA(true);
     try {
-      const me = await verify2FALogin(twoFactorChallenge.tempToken, twoFactorCode);
+      const me = await verify2FALogin(twoFactorChallenge.tempToken, twoFactorCode, portal);
       setTwoFactorChallenge(null);
       setTwoFactorCode('');
       if (redirectAfterLogin && me) {
