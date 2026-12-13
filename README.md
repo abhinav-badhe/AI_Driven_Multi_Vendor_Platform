@@ -2,11 +2,6 @@
 
 A marketplace where several merchants can sell the same product, customers can compare offers and check out across stores, and each merchant can manage its own stock and orders. The platform also turns commerce records into sales reports, product recommendations, demand forecasts, stockout estimates, purchase propensity scores and order anomaly flags.
 
-[Storefront](https://ai-driven-multi-vendor-platform.vercel.app/) · [API health](https://commerce-api-3h43.onrender.com/health) · [Run locally](#run-locally) · [Architecture](#system-architecture) · [Prediction models](#predictive-machine-learning) · [Presentation and exam guide](#presentation-and-exam-guide)
-
-**The central design decision** is to separate a product from a seller's offer. The catalog describes an item once. Each merchant attaches a price and inventory to a particular variant. The checkout combines those offers for the buyer, then creates a separate order for each seller. This separation also determines what search can display, which rows a merchant can change and how the ledger attributes earnings.
-
-This guide describes the implementation in this repository. The [previous README](README-OLD.md) is preserved as historical material. The source links below are the best references for checking behavior.
 
 ## Contents
 
@@ -615,33 +610,3 @@ The [Vercel configuration](apps/web/vercel.json) rewrites `/api/:path*` to the R
 
 The API emits structured logs with request and correlation identifiers, configurable log levels and field redaction. When sharing evidence, remove tokens, credentials, personal addresses and payment data. Use an explicit origin allowlist and review provider credentials, database access and artifact persistence for each deployed environment.
 
-## Presentation and exam guide
-
-### A suggested eight-slide project walkthrough
-
-| Slide              | Question to answer                                                                        | What to show                                                                                                                                       |
-| ------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Problem         | How can one buyer order from multiple stores while each seller controls its own business? | The ₹17,400 example and the three roles.                                                                                                           |
-| 2. User experience | What does each role actually do?                                                          | Storefront offer comparison, merchant inventory and the administrator approval screen.                                                             |
-| 3. Architecture    | Where does a request go?                                                                  | The [component diagram](#system-architecture), the proxy boundary and the optional processes.                                                      |
-| 4. Data model      | Why separate a product, a SKU, a listing and stock?                                       | The [relationship diagram](#core-relationships) with two offers for one SKU.                                                                       |
-| 5. Consistency     | How does the platform handle the last unit and a repeated payment submission?             | The [checkout sequence](#from-a-cart-to-a-paid-order), conditional stock update and idempotency key.                                               |
-| 6. After purchase  | What happens after the buyer sees confirmation?                                           | Seller orders, a shipment, ledger entries and the [outbox](#transactional-outbox-and-background-work).                                             |
-| 7. Intelligence    | Which outputs come from rules and which come from training?                               | One [ranking calculation](#recommendations), one [training run](#predictive-machine-learning) with its dataset source and one assistant tool call. |
-| 8. Evaluation      | What evidence supports the results?                                                       | A test case, a measured result from the selected model version and the [limits of the tests](#test-evidence).                                      |
-
-For a live walkthrough, use a prepared development database. Start with two approved sellers and available inventory. Place one mixed cart order, then open each merchant dashboard in a separate browser profile. Compare the customer order with each seller's portion. Record the order ID, quantities and totals so that your report can trace the same example through each view. Label simulated payment and messaging steps clearly.
-
-### System design questions
-
-**Why keep the checkout path in one API?** The order service can commit the buyer order, seller orders, line items, coupon redemption and outbox records in one PostgreSQL transaction. Calls to external providers and post-commit operations have separate failure modes. The sequence diagram shows where to investigate a partial failure.
-
-**Why recheck availability if search already showed stock?** Search can lag behind an inventory update. The reservation write checks availability against the current row. A product card is a discovery aid, while the successful reservation creates the temporary hold.
-
-**What happens if a response is lost after commit?** A repeated submission can resolve to the existing order by checkout or idempotency key. This protects order creation. Provider callbacks, event consumers and follow-up work each need their own duplicate handling.
-
-**Why separate the outbox from consumer receipts?** The outbox records what the originating transaction committed. A receipt records how a particular consumer handled an event. One consumer may finish while another needs a retry.
-
-**What limits scale?** A popular listing concentrates reservation writes on one stock row. Worker throughput affects projection freshness. Python training consumes compute and relies on artifact storage. HTTP scoring can move inference work into another process, but the actual capacity of each path requires load measurements.
-
-**Can a high model score prove business impact?** The score describes performance against a particular target on a particular dataset. A classifier can learn an engineered threshold accurately without demonstrating better business outcomes. Report the dataset source, horizon, target definition, evaluation split and metric alongside the prediction.
