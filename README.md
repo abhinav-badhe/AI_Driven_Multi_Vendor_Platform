@@ -1,7 +1,8 @@
-# AI-Driven Multi-Vendor Predictive Commerce Platform
+# VendorSphere | AI-Driven Multi-Vendor Predictive Commerce Platform
+
+[Storefront](https://ai-driven-multi-vendor-platform.vercel.app/) | [API health](https://commerce-api-3h43.onrender.com/health) | [Deployment](#deployment) | [System design evidence](docs/system-design-jury/00-MASTER-CHECKLIST.md) | [CI runs](https://github.com/abhinav-badhe/AI_Driven_Multi_Vendor_Platform/actions/workflows/ci.yml)
 
 A marketplace where several merchants can sell the same product, customers can compare offers and check out across stores, and each merchant can manage its own stock and orders. The platform also turns commerce records into sales reports, product recommendations, demand forecasts, stockout estimates, purchase propensity scores and order anomaly flags.
-
 
 ## Contents
 
@@ -19,7 +20,8 @@ A marketplace where several merchants can sell the same product, customers can c
 12. [Optional services and integrations](#optional-services-and-integrations)
 13. [API guide](#api-guide)
 14. [Testing and operations](#testing-and-operations)
-15. [Presentation and exam guide](#presentation-and-exam-guide)
+15. [Deployment](#deployment)
+16. [Presentation and exam guide](#presentation-and-exam-guide)
 
 ## A purchase across two stores
 
@@ -193,6 +195,10 @@ erDiagram
 ## Checkout, payments and fulfillment
 
 ### From a cart to a paid order
+
+The [checkout page](apps/web/src/features/checkout/CheckoutPage.tsx) shows success only after a confirmed hold. A stock conflict offers a return to the cart or a retry with the same checkout key. The buyer must receive a matching delivery snapshot before the page submits payment. Indian addresses require a six-digit PIN. Other countries can use different postal formats.
+
+After a decline, the buyer can retry. For an uncertain result, **Check payment status** reads the existing intent. Confirmed success can finalize the order with its checkout-derived key. Recovery references live in the mounted page. If a reload interrupts recovery, reconcile the existing order before starting another purchase. See the [checkout comparison](docs/system-design-jury/usability/BEFORE-AFTER-IMPROVEMENTS.md).
 
 ```mermaid
 sequenceDiagram
@@ -368,6 +374,8 @@ The [WhatsApp adapter](apps/api/src/modules/ai/internal/whatsapp-adapter.ts) han
 ## Authentication and isolation
 
 ### How a session works
+
+The [API token service](apps/api/src/modules/identity/internal/token-service.ts) and [notification verifier](apps/notifications-service/src/auth/token-verifier.ts) use jsonwebtoken with HS256. Access tokens require the AT type, expiry, user, tenant and role claims. Temporary two-factor challenges cannot serve as access tokens. Legacy signatures are rejected. A valid refresh cookie can restore access. Otherwise sign in again and restart any pending two-factor challenge.
 
 1. The header offers **User** and **Merchant** in a small menu. The two destinations are `/user-sign-in` and `/merchant-sign-in`. Administrators enter through `/admin`. The URL selects a sign-in experience. The server makes the authorization decision.
 2. Public registration takes an email, password, tenant name and either `CUSTOMER` or `MERCHANT`. The [identity service](apps/api/src/modules/identity/internal/identity-service.ts) hashes the password with scrypt, creates the tenant and membership and requires email verification before issuing a login session. Verification links last 24 hours. Password reset links last one hour.
@@ -571,16 +579,16 @@ npm test
 python -m pytest -q ml/tests apps/ml-service/tests
 ```
 
-The [CI workflow](.github/workflows/ci.yml) defines npm installation, formatting, linting, type checking, builds and workspace tests for pushes and pull requests targeting `main` and `master`. The Python suite runs separately. The workflow contains no Vercel or Render deployment step.
+The [CI workflow](.github/workflows/ci.yml) defines npm installation, formatting, linting, type checking, builds and workspace tests for pushes and pull requests targeting `main` and `master`. CI also installs Python 3.12 and ML dependencies for the API tests and runs both Python suites with pytest. The workflow contains no Vercel or Render deployment step.
 
 ### Test evidence
 
-The following counts are a local snapshot from the README review using Node.js 24.16, npm 11.13 and Python 3.12.10. The four suites passed **1,164 tests** in total.
+The following counts are a local snapshot from the [jury validation](docs/system-design-jury/07-TESTING-RESULTS.md) using Node.js 24.16, npm 11.13 and Python 3.12.10. The four suites passed **1,169 tests** in total.
 
 | Suite                                | Command to run separately                             | Passed |
 | ------------------------------------ | ----------------------------------------------------- | -----: |
-| Main API                             | `npm run test --workspace apps/api`                   |    963 |
-| Storefront and dashboards            | `npm run test --workspace apps/web`                   |    101 |
+| Main API                             | `npm run test --workspace apps/api`                   |    964 |
+| Storefront and dashboards            | `npm run test --workspace apps/web`                   |    105 |
 | Notifications service                | `npm run test --workspace apps/notifications-service` |     68 |
 | Python models and prediction service | `python -m pytest -q ml/tests apps/ml-service/tests`  |     32 |
 
@@ -595,9 +603,52 @@ For a report, pair a test with the claim it supports.
 
 Many API tests use `pg-mem`, and integration tests can use provider doubles. These results establish behavior under the tested conditions. They do not measure production throughput, PostgreSQL locking under real load, live payment settlement, message delivery or model accuracy on future sales.
 
-### Deployment and troubleshooting
+### Frontend performance and usability
+
+The [router](apps/web/src/routes/index.tsx) loads merchant, administrator and analytics screens on demand. The entry bundle went from 822.06 to 462.84 kB minified and from 219.99 to 133.05 kB gzip. Deferred chunks download when visited. See the [performance lab](docs/system-design-jury/04-PERFORMANCE-SCALABILITY.md) for measurement limits.
+
+The storefront keeps seller offers visible during session restoration. Buyers can hide and restore suggestions on the current page without erasing shopping history. See the [browser walkthrough](docs/system-design-jury/usability/COGNITIVE-WALKTHROUGH.md) and [accessibility review](docs/system-design-jury/05-SECURITY-ACCESSIBILITY-ETHICS.md) for keyboard, contrast and feedback checks.
+
+## Deployment
+
+The storefront runs on Vercel. Its API rewrite points to Render. The following settings reproduce that topology from this npm workspace. Keep credentials in the host's private environment settings.
+
+### 1. Render PostgreSQL
+
+Use a separate database for each environment. Keep the existing database for an upgrade and back it up before schema changes. Use the internal database URL for a Render API on the same private network. Use the external URL only from authorized external clients. Never expose a database URL through frontend variables.
+
+### 2. Render API web service
+
+Connect the repository and choose the production branch, normally `main`. Keep the working directory at the repository root for the workspace lockfile and SQL migrations.
+
+| Setting               | Value                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| Runtime               | Node.js 22, matching CI                                                                       |
+| Build                 | `npm ci --include=dev && npm run build --workspace apps/api`                                  |
+| Start                 | `npm run start --workspace apps/api`                                                          |
+| Health check          | `/live`                                                                                       |
+| Network               | Set `HOST=0.0.0.0` and use the host-provided `PORT`                                           |
+| Private configuration | `NODE_ENV=production`, `DATABASE_URL` and a strong, stable `ACCESS_TOKEN_SECRET`              |
+| Web origin            | Set `FRONTEND_URL` and `CORS_ORIGINS` to the HTTPS storefront origin without a trailing slash |
+
+Production startup applies pending migrations. Keep the source migration directory available alongside the compiled API and check startup logs. Configure email for real signups. Choose payment, carrier and messaging providers explicitly. Use mock providers for isolated demonstrations.
+
+The Node build does not install Python dependencies. Training needs Python, packages from `ml/requirements.txt` and persistent artifact storage. HTTP inference needs access to the same artifacts. If using standalone notifications, coordinate the JWT upgrade and signing secret across both processes. See [optional services](#optional-services-and-integrations).
+
+### 3. Vercel storefront
+
+Import the same repository and branch. Set the project root to `apps/web`, use Vite, build with `npm run build` and serve `dist`. Allow workspace installation to access the root lockfile. Review the API destination for forks and previews. An unchanged preview can send writes to production.
 
 The [Vercel configuration](apps/web/vercel.json) rewrites `/api/:path*` to the Render API before falling back to `index.html` for SPA routes. The hosted web app therefore reaches PostgreSQL through the API. A different hosted API target requires updating that rewrite. The local Vite proxy setting only affects development.
+
+### 4. Release verification
+
+1. Compare commit SHAs in GitHub Actions, Vercel and Render. Automatic releases depend on the Git connection, production branch, deployment rules and account permissions at each host.
+2. Check the API's `/live` and `/health` responses. Read `/api/categories` on the web origin to exercise the rewrite and a database query.
+3. Reload `/user-sign-in`, `/merchant-sign-in` and `/admin` directly. Verify login and refresh in staging with isolated accounts.
+4. If a release fails, inspect build and startup logs. Restore a compatible application revision if necessary. Rolling back application code does not reverse database migrations.
+
+### Troubleshooting
 
 | Symptom                                  | First checks                                                                                                                                              |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -609,4 +660,3 @@ The [Vercel configuration](apps/web/vercel.json) rewrites `/api/:path*` to the R
 | An email or carrier update never arrives | Confirm the selected provider, delivery attempts, callback URL and webhook configuration. Correlate API logs with the order or event ID.                  |
 
 The API emits structured logs with request and correlation identifiers, configurable log levels and field redaction. When sharing evidence, remove tokens, credentials, personal addresses and payment data. Use an explicit origin allowlist and review provider credentials, database access and artifact persistence for each deployed environment.
-
