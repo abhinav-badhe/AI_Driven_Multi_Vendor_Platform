@@ -223,8 +223,11 @@ export const ProductPage = () => {
           setProduct(productData);
           setSkus(skusData);
           if (skusData.length > 0) {
+            // Restoring auth may reload the same variant without rerunning the offers effect.
+            if (selectedSku?.id !== skusData[0]?.id) setIsLoadingListings(true);
             setSelectedSku(skusData[0] ?? null);
-            setIsLoadingListings(true);
+          } else {
+            setSelectedSku(null);
           }
           setSelectedImage(0);
           await fetchReviewsAndSummary(id);

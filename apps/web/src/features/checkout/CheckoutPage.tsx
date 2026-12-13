@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -59,21 +59,34 @@ export const CheckoutPage = () => {
     setCity(addr.city);
     setState(addr.state);
     setPostalCode(addr.postalCode);
+    setCountry(addr.country);
   };
 
+  const [syncing, setSyncing] = useState(false);
   const handleSelectSavedAddress = async (addr: CustomerAddressDto) => {
+    if (syncing || checking || isPaying || !session) return;
     applyAddressFields(addr);
     setIsManualEntry(false);
-    if (session) {
-      try {
-        const updated = await checkoutApi.setShippingAddress(session.id, { addressId: addr.id });
-        setSession(updated);
-      } catch (err) {
-        console.warn('Failed to sync checkout address snapshot', err);
-      }
+    setSyncing(true);
+    setError(null);
+    try {
+      const updated = await checkoutApi.setShippingAddress(session.id, { addressId: addr.id });
+      if (updated.shippingAddress?.id !== addr.id) throw new Error();
+      setSession(updated);
+    } catch {
+      setDetailsError(true);
+      setError('Could not confirm this address. Select it again or enter it manually.');
+    } finally {
+      setSyncing(false);
     }
   };
-
+  const [country, setCountry] = useState('IN');
+  const [detailsError, setDetailsError] = useState(false);
+  const [checking, setChecking] = useState<string | null>(null);
+  const intentKey = useRef('');
+  const [checkoutKey] = useState(() => crypto.randomUUID());
+  const started = useRef(false);
+  const [retry, setRetry] = useState(0);
   const handleAddressSaved = (newAddr: CustomerAddressDto) => {
     setSavedAddresses((prev) => {
       const idx = prev.findIndex((a) => a.id === newAddr.id);
@@ -106,6 +119,7 @@ export const CheckoutPage = () => {
     setCouponError(null);
     try {
       const res = await checkoutApi.applyCoupon(session.id, couponInput.trim().toUpperCase());
+      intentKey.current = '';
       setSession((prev) =>
         prev
           ? {
@@ -131,6 +145,7 @@ export const CheckoutPage = () => {
     setCouponError(null);
     try {
       const res = await checkoutApi.removeCoupon(session.id);
+      intentKey.current = '';
       setSession((prev) =>
         prev
           ? {
@@ -150,6 +165,8 @@ export const CheckoutPage = () => {
   };
 
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     const initCheckout = async () => {
       setIsInitializing(true);
       setError(null);
@@ -171,12 +188,15 @@ export const CheckoutPage = () => {
           setIsManualEntry(true);
         }
 
-        const sess = await checkoutApi.createSession(
-          initialAddressId ? { addressId: initialAddressId } : undefined,
-        );
-        setSession(sess);
+        const sess = await checkoutApi.createSession({
+          addressId: initialAddressId,
+          idempotencyKey: checkoutKey,
+        });
+
         setIsReserving(true);
         const reserved = await checkoutApi.reserveInventory(sess.id);
+        if (!['READY', 'RESERVED'].includes(reserved.status))
+          throw new Error('Stock could not be confirmed. Check your cart.');
         setSession(reserved);
       } catch (err: unknown) {
         setError(
@@ -190,50 +210,83 @@ export const CheckoutPage = () => {
       }
     };
     initCheckout();
-  }, []);
+  }, [checkoutKey, retry]);
 
   const handlePayAndOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session) return;
+    if (!session || syncing || isPaying || pendingAction || isApplyingCoupon) return;
     setIsPaying(true);
     setError(null);
+    setDetailsError(false);
+    let confirmingAddress = !checking;
+    let uncertain = checking;
     try {
-      let activeSession = session;
-
-      // Ensure shipping address snapshot is synced on the checkout session
-      if (selectedAddressId && !isManualEntry) {
-        try {
-          activeSession = await checkoutApi.setShippingAddress(activeSession.id, {
-            addressId: selectedAddressId,
-          });
-        } catch {
-          // Non-blocking if already set
+      if (checking) {
+        const prior = await checkoutApi.getIntent(checking);
+        if (prior.status === 'FAILED' || prior.status === 'CANCELLED') {
+          setChecking(null);
+          intentKey.current = '';
+          setError('Payment was unsuccessful. Review your details before retrying.');
+          return;
         }
-      } else if (address.trim() && fullName.trim()) {
-        try {
-          activeSession = await checkoutApi.setShippingAddress(activeSession.id, {
-            shippingAddress: {
-              recipientName: fullName.trim(),
-              phone: phone.trim() || '+1000000000',
-              addressLine1: address.trim(),
-              city: city.trim(),
-              state: state.trim() || 'CA',
-              postalCode: postalCode.trim(),
-              country: 'US',
-            },
-          });
-        } catch {
-          // Non-blocking if already set
+        if (prior.status !== 'SUCCEEDED') {
+          setError('Payment is still unconfirmed. Check again before paying.');
+          return;
         }
+        setCompletedOrder(await checkoutApi.finalizeOrder(session.id, checking));
+        await refreshCart();
+        return;
       }
-
-      if (activeSession.status === 'OPEN') {
-        activeSession = await checkoutApi.reserveInventory(activeSession.id);
-        setSession(activeSession);
+      const saved = !isManualEntry && selectedAddressId;
+      const fields = {
+        recipientName: fullName.trim(),
+        phone: phone.trim(),
+        addressLine1: address.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        postalCode: postalCode.trim(),
+        country: country.trim(),
+      };
+      if (!saved) {
+        const labels = [
+          'Full name',
+          'Phone',
+          'Street address',
+          'City',
+          'State',
+          'Postal code',
+          'Country',
+        ];
+        const missing = Object.values(fields).findIndex((v) => !v);
+        if (missing >= 0) throw new Error(labels[missing] + ' is required.');
+        if (/^(IN|India)$/i.test(fields.country) && !/^\d{6}$/.test(fields.postalCode))
+          throw new Error('Enter a six-digit Indian PIN code.');
       }
-
-      const intent = await checkoutApi.createPaymentIntent(activeSession.id);
-
+      const activeSession = await checkoutApi.setShippingAddress(
+        session.id,
+        saved ? { addressId: saved } : { shippingAddress: fields },
+      );
+      const snapshot = activeSession.shippingAddress;
+      if (
+        activeSession.id !== session.id ||
+        !snapshot ||
+        (saved
+          ? snapshot.id !== saved
+          : Object.keys(fields).some(
+              (k) => snapshot[k as keyof typeof fields] !== fields[k as keyof typeof fields],
+            ))
+      )
+        throw new Error('Address was not confirmed. Review delivery details.');
+      confirmingAddress = false;
+      setSession(activeSession);
+      intentKey.current ||= crypto.randomUUID();
+      const intent = await checkoutApi.createPaymentIntent(activeSession.id, intentKey.current);
+      uncertain = intent.id;
+      if (['SUCCEEDED', 'PROCESSING'].includes(intent.status)) {
+        setChecking(intent.id);
+        setError('Check the existing payment before continuing.');
+        return;
+      }
       let attemptPayload = paymentMethod;
 
       if (paymentMethod === 'razorpay' || paymentMethod === 'pm_upi') {
@@ -285,7 +338,14 @@ export const CheckoutPage = () => {
         return;
       }
 
+      if (attempt.status === 'PROCESSING') {
+        setChecking(intent.id);
+        setError('Payment is processing. Check status before paying again.');
+        return;
+      }
       if (attempt.status !== 'SUCCEEDED') {
+        uncertain = null;
+        intentKey.current = '';
         throw new Error(
           attempt.failureMessage ||
             'Payment attempt was declined by the payment gateway. Please check your payment details or select another method.',
@@ -295,9 +355,17 @@ export const CheckoutPage = () => {
       setCompletedOrder(order);
       await refreshCart();
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Payment failed. No charge was made — try again.',
-      );
+      if (uncertain) {
+        setChecking(uncertain);
+        setError('Payment or order status is uncertain. Check status before paying again.');
+      } else {
+        setDetailsError(confirmingAddress);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not confirm checkout details. Review your address.',
+        );
+      }
     } finally {
       setIsPaying(false);
     }
@@ -312,7 +380,14 @@ export const CheckoutPage = () => {
       const confirmedAttempt = await checkoutApi.submitPaymentAttempt(
         pendingAction.intentId,
         'pm_card_visa',
+        'confirm',
       );
+      if (confirmedAttempt.status === 'FAILED') {
+        intentKey.current = '';
+        setPendingAction(null);
+        setError(confirmedAttempt.failureMessage || 'Payment was declined.');
+        return;
+      }
       if (confirmedAttempt.status !== 'SUCCEEDED') {
         throw new Error(
           confirmedAttempt.failureMessage ||
@@ -323,8 +398,9 @@ export const CheckoutPage = () => {
       setCompletedOrder(order);
       setPendingAction(null);
       await refreshCart();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : '3D-Secure authentication failed.');
+    } catch {
+      setChecking(pendingAction.intentId);
+      setError('Verification or order status is uncertain. Check payment status.');
       setPendingAction(null);
     } finally {
       setIsAuthorizingAction(false);
@@ -332,6 +408,7 @@ export const CheckoutPage = () => {
   };
 
   const handleCancelAction = () => {
+    intentKey.current = '';
     setPendingAction(null);
     setError(
       '3D Secure verification was cancelled. Please try again or select another payment method.',
@@ -340,7 +417,11 @@ export const CheckoutPage = () => {
 
   if (isInitializing) {
     return (
-      <div className="mx-auto w-full max-w-6xl space-y-3 p-4" aria-label="Loading checkout">
+      <div
+        className="mx-auto w-full max-w-6xl space-y-3 p-4"
+        role="status"
+        aria-label="Loading checkout"
+      >
         <Skeleton className="h-6 w-48" />
         <div className="grid gap-4 lg:grid-cols-3">
           <Skeleton className="h-64 lg:col-span-2" />
@@ -358,9 +439,7 @@ export const CheckoutPage = () => {
             <CheckCircle2 className="mx-auto size-8 text-success" aria-hidden />
             <h1 className="mt-2 text-xl font-semibold tracking-tight">Order confirmed</h1>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              {isCod
-                ? 'Pay in cash when your order arrives. The seller has been notified.'
-                : 'Payment received. The seller has been notified.'}
+              {isCod ? 'Pay in cash when your order arrives.' : 'Payment received.'}
             </p>
             <dl className="mt-3 rounded-md bg-muted px-3 py-2 text-left text-[13px]">
               <div className="flex justify-between gap-2">
@@ -395,13 +474,25 @@ export const CheckoutPage = () => {
   if (error && !session) {
     return (
       <div className="mx-auto w-full max-w-xl p-4">
-        <EmptyState
-          icon={Lock}
-          title="Checkout unavailable"
-          description={error}
-          actionLabel="Return to cart"
-          onAction={() => navigate('/cart')}
-        />
+        <h1 className="text-xl font-semibold">Checkout</h1>
+        <div role="alert">
+          <EmptyState
+            icon={Lock}
+            title="Checkout unavailable"
+            description={error}
+            actionLabel="Return to cart"
+            onAction={() => navigate('/cart')}
+          />
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => {
+            started.current = false;
+            setRetry((v) => v + 1);
+          }}
+        >
+          Check reservation again
+        </Button>
       </div>
     );
   }
@@ -423,8 +514,15 @@ export const CheckoutPage = () => {
             <div className="flex flex-col gap-2">
               <span>{error}</span>
               <div>
-                <Button type="button" variant="outline" size="sm" onClick={() => setError(null)}>
-                  Retry Payment
+                <Button
+                  variant="outline"
+                  size="sm"
+                  form="pay"
+                  type={detailsError ? 'button' : 'submit'}
+                  onClick={detailsError ? () => setError(null) : undefined}
+                  disabled={isPaying || syncing}
+                >
+                  {detailsError ? 'Dismiss' : checking ? 'Check payment status' : 'Retry Payment'}
                 </Button>
               </div>
             </div>
@@ -432,8 +530,15 @@ export const CheckoutPage = () => {
         </div>
       )}
 
-      <form onSubmit={handlePayAndOrder} className="mt-4 grid items-start gap-4 lg:grid-cols-3">
-        <div className="flex flex-col gap-4 lg:col-span-2">
+      <form
+        id="pay"
+        onSubmit={handlePayAndOrder}
+        className="mt-4 grid items-start gap-4 lg:grid-cols-3"
+      >
+        <fieldset
+          disabled={syncing || isPaying || !!checking || !!pendingAction}
+          className="min-w-0 flex flex-col gap-4 lg:col-span-2"
+        >
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between gap-2">
@@ -474,6 +579,14 @@ export const CheckoutPage = () => {
                         >
                           <div>
                             <div className="flex items-center justify-between gap-1 mb-1">
+                              <input
+                                type="radio"
+                                name="delivery"
+                                aria-label={addr.label + ' ' + addr.addressLine1}
+                                checked={isSelected}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => void handleSelectSavedAddress(addr)}
+                              />
                               <span className="font-semibold text-foreground uppercase tracking-wider text-[11px] flex items-center gap-1">
                                 {addr.label === 'Home' ? (
                                   <Home className="size-3 text-primary" />
@@ -567,9 +680,11 @@ export const CheckoutPage = () => {
                       <Label htmlFor="co-phone">Phone number</Label>
                       <Input
                         id="co-phone"
+                        required
+                        type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+1 555-0123"
+                        autoComplete="tel"
                       />
                     </div>
                   </div>
@@ -596,12 +711,22 @@ export const CheckoutPage = () => {
                       <Label htmlFor="co-state">State</Label>
                       <Input
                         id="co-state"
+                        required
                         value={state}
                         onChange={(e) => setState(e.target.value)}
                       />
                     </div>
                     <div className="flex flex-col gap-1">
-                      <Label htmlFor="co-pin">PIN code</Label>
+                      <Label htmlFor="co-country">Country</Label>
+                      <Input
+                        required
+                        id="co-country"
+                        value={country}
+                        onChange={(e) => setCountry(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="co-pin">PIN code / postal code</Label>
                       <Input
                         id="co-pin"
                         required
@@ -647,7 +772,7 @@ export const CheckoutPage = () => {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </fieldset>
 
         <Card>
           <CardContent className="p-4">
@@ -698,7 +823,9 @@ export const CheckoutPage = () => {
                     size="sm"
                     className="h-6 px-1.5 text-xs text-muted-foreground hover:text-destructive"
                     onClick={handleRemoveCoupon}
-                    disabled={isApplyingCoupon}
+                    disabled={
+                      syncing || isPaying || !!checking || !!pendingAction || isApplyingCoupon
+                    }
                   >
                     Remove
                   </Button>
@@ -711,7 +838,9 @@ export const CheckoutPage = () => {
                       className="h-8 text-xs uppercase"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                      disabled={isApplyingCoupon}
+                      disabled={
+                        syncing || isPaying || !!checking || !!pendingAction || isApplyingCoupon
+                      }
                     />
                     <Button
                       type="button"
@@ -719,7 +848,14 @@ export const CheckoutPage = () => {
                       size="sm"
                       className="h-8 px-3 text-xs"
                       onClick={handleApplyCoupon}
-                      disabled={isApplyingCoupon || !couponInput.trim()}
+                      disabled={
+                        syncing ||
+                        isPaying ||
+                        !!checking ||
+                        !!pendingAction ||
+                        isApplyingCoupon ||
+                        !couponInput.trim()
+                      }
                     >
                       {isApplyingCoupon ? 'Applying…' : 'Apply'}
                     </Button>
@@ -746,7 +882,7 @@ export const CheckoutPage = () => {
               ) : null}
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Delivery</dt>
-                <dd className="text-success">Free</dd>
+                <dd className="text-emerald-800">Free</dd>
               </div>
               <div className="flex justify-between border-t border-border pt-1.5 text-sm font-semibold">
                 <dt>Total</dt>
@@ -755,23 +891,40 @@ export const CheckoutPage = () => {
                 </dd>
               </div>
             </dl>
-            <Button type="submit" className="mt-3 w-full" disabled={isPaying || isReserving}>
-              {isPaying
-                ? 'Processing payment…'
-                : isCod
-                  ? `Place order · pay ${formatPrice(session?.totalAmount ?? 0, session?.currency, 2)} on delivery`
-                  : `Pay ${formatPrice(session?.totalAmount ?? 0, session?.currency, 2)}`}
+            <Button
+              type="submit"
+              className="mt-3 w-full"
+              disabled={syncing || isPaying || isReserving || isApplyingCoupon || !!pendingAction}
+            >
+              {checking
+                ? isPaying
+                  ? 'Checking status...'
+                  : 'Check payment status'
+                : isPaying
+                  ? 'Processing payment…'
+                  : isCod
+                    ? `Place order · pay ${formatPrice(session?.totalAmount ?? 0, session?.currency, 2)} on delivery`
+                    : `Pay ${formatPrice(session?.totalAmount ?? 0, session?.currency, 2)}`}
             </Button>
           </CardContent>
         </Card>
       </form>
 
       {pendingAction && (
-        <div
+        <dialog
+          ref={(node) => {
+            if (!node || node.open) return;
+            if (typeof node.showModal === 'function') node.showModal();
+            else node.open = true;
+          }}
+          onCancel={(e) => {
+            e.preventDefault();
+            if (!isAuthorizingAction) handleCancelAction();
+          }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="sca-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          className="m-auto w-full max-w-md bg-transparent p-4 backdrop:bg-black/60"
         >
           <Card className="w-full max-w-md border-primary/30 shadow-2xl">
             <CardContent className="p-6">
@@ -822,7 +975,7 @@ export const CheckoutPage = () => {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </dialog>
       )}
 
       {/* Address Form Modal */}

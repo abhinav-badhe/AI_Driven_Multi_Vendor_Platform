@@ -8,6 +8,8 @@ import { checkoutApi } from '../src/features/checkout/api/checkout';
 vi.mock('../src/features/checkout/api/checkout', () => ({
   checkoutApi: {
     createSession: vi.fn(),
+    setShippingAddress: vi.fn(),
+    getIntent: vi.fn(),
     reserveInventory: vi.fn(),
     createPaymentIntent: vi.fn(),
     submitPaymentAttempt: vi.fn(),
@@ -60,6 +62,12 @@ describe('CheckoutPage Browser Payment & 3DS SCA State Handling', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(checkoutApi.setShippingAddress).mockImplementation(async (_, input) => ({
+      ...mockSession,
+      shippingAddress: input.shippingAddress as NonNullable<
+        Awaited<ReturnType<typeof checkoutApi.setShippingAddress>>['shippingAddress']
+      >,
+    }));
     vi.mocked(checkoutApi.createSession).mockResolvedValue(mockSession);
     vi.mocked(checkoutApi.reserveInventory).mockResolvedValue(mockSession);
     vi.mocked(checkoutApi.createPaymentIntent).mockResolvedValue({
@@ -113,6 +121,9 @@ describe('CheckoutPage Browser Payment & 3DS SCA State Handling', () => {
     });
 
     // Fill delivery form
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText(/^State$/i), { target: { value: 'CA' } });
+    fireEvent.change(screen.getByLabelText(/^Country$/i), { target: { value: 'US' } });
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/Street address/i), {
       target: { value: '123 Market St' },
@@ -152,6 +163,9 @@ describe('CheckoutPage Browser Payment & 3DS SCA State Handling', () => {
       expect(screen.getByText('Premium Headphones')).toBeDefined();
     });
 
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText(/^State$/i), { target: { value: 'CA' } });
+    fireEvent.change(screen.getByLabelText(/^Country$/i), { target: { value: 'US' } });
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/Street address/i), {
       target: { value: '123 Market St' },
@@ -214,6 +228,9 @@ describe('CheckoutPage Browser Payment & 3DS SCA State Handling', () => {
       expect(screen.getByText('Premium Headphones')).toBeDefined();
     });
 
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText(/^State$/i), { target: { value: 'CA' } });
+    fireEvent.change(screen.getByLabelText(/^Country$/i), { target: { value: 'US' } });
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/Street address/i), {
       target: { value: '123 Market St' },
@@ -261,6 +278,9 @@ describe('CheckoutPage Browser Payment & 3DS SCA State Handling', () => {
       expect(screen.getByText('Premium Headphones')).toBeDefined();
     });
 
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText(/^State$/i), { target: { value: 'CA' } });
+    fireEvent.change(screen.getByLabelText(/^Country$/i), { target: { value: 'US' } });
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/Street address/i), {
       target: { value: '123 Market St' },
@@ -281,5 +301,78 @@ describe('CheckoutPage Browser Payment & 3DS SCA State Handling', () => {
       expect(screen.getByText(/3D Secure verification was cancelled/i)).toBeDefined();
       expect(screen.getByRole('button', { name: /Retry Payment/i })).toBeDefined();
     });
+  });
+
+  it('shows recovery without a false reservation', async () => {
+    vi.mocked(checkoutApi.reserveInventory).mockRejectedValueOnce(new Error('Sold out'));
+    render(
+      <BrowserRouter>
+        <CheckoutPage />
+      </BrowserRouter>,
+    );
+    expect(await screen.findByText('Sold out')).toBeDefined();
+    expect(screen.queryByText('Inventory reserved')).toBeNull();
+    fireEvent.click(screen.getByText('Check reservation again'));
+    await screen.findByText('Inventory reserved');
+    expect(vi.mocked(checkoutApi.createSession).mock.calls[0]).toEqual(
+      vi.mocked(checkoutApi.createSession).mock.calls[1],
+    );
+  });
+  it('blocks payment on an address write failure', async () => {
+    vi.mocked(checkoutApi.setShippingAddress).mockRejectedValueOnce(
+      new Error('Address update failed'),
+    );
+    render(
+      <BrowserRouter>
+        <CheckoutPage />
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Premium Headphones')).toBeDefined();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText(/^State$/i), { target: { value: 'CA' } });
+    fireEvent.change(screen.getByLabelText(/^Country$/i), { target: { value: 'US' } });
+    fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Jane Doe' } });
+    fireEvent.change(screen.getByLabelText(/Street address/i), {
+      target: { value: '123 Market St' },
+    });
+    fireEvent.change(screen.getByLabelText(/City/i), { target: { value: 'San Francisco' } });
+    fireEvent.change(screen.getByLabelText(/PIN code/i), { target: { value: '94105' } });
+
+    fireEvent.submit(document.querySelector('form')!);
+    await screen.findByText('Address update failed');
+    expect(checkoutApi.createPaymentIntent).not.toHaveBeenCalled();
+  });
+  it('checks uncertain attempts without charging again', async () => {
+    vi.mocked(checkoutApi.submitPaymentAttempt).mockRejectedValueOnce(new Error('timeout'));
+    vi.mocked(checkoutApi.getIntent).mockRejectedValueOnce(new Error('offline'));
+    render(
+      <BrowserRouter>
+        <CheckoutPage />
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Premium Headphones')).toBeDefined();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '5551234567' } });
+    fireEvent.change(screen.getByLabelText(/^State$/i), { target: { value: 'CA' } });
+    fireEvent.change(screen.getByLabelText(/^Country$/i), { target: { value: 'US' } });
+    fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: 'Jane Doe' } });
+    fireEvent.change(screen.getByLabelText(/Street address/i), {
+      target: { value: '123 Market St' },
+    });
+    fireEvent.change(screen.getByLabelText(/City/i), { target: { value: 'San Francisco' } });
+    fireEvent.change(screen.getByLabelText(/PIN code/i), { target: { value: '94105' } });
+
+    fireEvent.submit(document.querySelector('form')!);
+    await screen.findByText(/status is uncertain/i);
+    fireEvent.click(screen.getAllByText('Check payment status')[0]!);
+    await waitFor(() => expect(checkoutApi.getIntent).toHaveBeenCalledWith('pi-123'));
+    expect(checkoutApi.submitPaymentAttempt).toHaveBeenCalledTimes(1);
   });
 });

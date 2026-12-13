@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { createTestDatabase } from './helpers/test-db.js';
 import { DatabaseConnection } from '../src/infra/database/connection.js';
@@ -55,13 +55,13 @@ describe('HTTP API Endpoints', () => {
   const internalKey = 'test-internal-service-key-12345';
 
   function createToken(payload: Record<string, unknown>): string {
-    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'AT' })).toString('base64url');
     const fullPayload = {
       exp: Math.floor(Date.now() / 1000) + 3600,
       ...payload,
     };
     const body = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
-    const sig = createHash('sha256').update(`${header}.${body}.${jwtSecret}`).digest('base64url');
+    const sig = createHmac('sha256', jwtSecret).update(`${header}.${body}`).digest('base64url');
     return `${header}.${body}.${sig}`;
   }
 

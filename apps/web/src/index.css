@@ -30,9 +30,9 @@
   --color-input: oklch(0.92 0.004 285);
   --color-ring: oklch(0.55 0.15 165);
 
-  --color-primary: oklch(0.55 0.15 165);
+  --color-primary: oklch(0.49 0.13 165);
   --color-primary-foreground: oklch(1 0 0);
-  --color-primary-hover: oklch(0.49 0.15 165);
+  --color-primary-hover: oklch(0.44 0.12 165);
 
   --color-secondary: oklch(0.96 0.002 285);
   --color-secondary-foreground: oklch(0.21 0.006 285);

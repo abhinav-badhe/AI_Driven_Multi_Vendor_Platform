@@ -18,14 +18,17 @@ interface AddressFormModalProps {
   initialData?: CustomerAddressDto | null;
 }
 
-export const AddressFormModal: React.FC<AddressFormModalProps> = ({
-  isOpen,
-  onClose,
-  onSaved,
-  initialData,
-}) => {
-  if (!isOpen) return null;
-
+export const AddressFormModal: React.FC<AddressFormModalProps> = (props) =>
+  props.isOpen ? <AddressEditor {...props} /> : null;
+const AddressEditor: React.FC<AddressFormModalProps> = ({ onClose, onSaved, initialData }) => {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    if (typeof node.showModal === 'function') node.showModal();
+    else node.open = true;
+    return () => node.close?.();
+  }, []);
   const isEditing = Boolean(initialData);
 
   const [label, setLabel] = useState<AddressLabel>(initialData?.label || 'Home');
@@ -37,7 +40,7 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
   const [city, setCity] = useState(initialData?.city || '');
   const [state, setState] = useState(initialData?.state || '');
   const [postalCode, setPostalCode] = useState(initialData?.postalCode || '');
-  const [country, setCountry] = useState(initialData?.country || 'US');
+  const [country, setCountry] = useState(initialData?.country || 'IN');
   const [latitude, setLatitude] = useState<number | null>(initialData?.latitude ?? null);
   const [longitude, setLongitude] = useState<number | null>(initialData?.longitude ?? null);
   const [googlePlaceId, setGooglePlaceId] = useState<string | null>(
@@ -88,6 +91,10 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
       setError('State/Province is required');
       return;
     }
+    if (!country.trim()) {
+      setError('Country is required');
+      return;
+    }
     if (!postalCode.trim()) {
       setError('Postal code is required');
       return;
@@ -105,7 +112,7 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
         city: city.trim(),
         state: state.trim(),
         postalCode: postalCode.trim(),
-        country: country.trim() || 'US',
+        country: country.trim(),
         latitude,
         longitude,
         googlePlaceId,
@@ -130,8 +137,14 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm overflow-y-auto"
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!isSubmitting) onClose();
+      }}
+      aria-label={isEditing ? 'Edit address' : 'Add address'}
+      className="m-auto w-full max-w-lg bg-transparent p-4 backdrop:bg-black/60"
       role="dialog"
       aria-modal="true"
     >
@@ -139,6 +152,7 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
         <button
           type="button"
           onClick={onClose}
+          disabled={isSubmitting}
           className="absolute right-4 top-4 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           aria-label="Close dialog"
         >
@@ -356,6 +370,6 @@ export const AddressFormModal: React.FC<AddressFormModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 };

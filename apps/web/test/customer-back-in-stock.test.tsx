@@ -145,6 +145,34 @@ describe('Customer Back-in-Stock Alerts (Frontend UI)', () => {
     });
   });
 
+  it('keeps seller actions visible after restoring auth on the same SKU', async () => {
+    mockIsAuthenticated = false;
+    vi.mocked(marketplaceApi.getSkuListings).mockResolvedValue([
+      {
+        id: 'list-1',
+        skuId: 'sku-out-1',
+        tenantId: 'merchant-1',
+        priceAmount: 4999,
+        currency: 'INR',
+      },
+    ] as Awaited<ReturnType<typeof marketplaceApi.getSkuListings>>);
+
+    const view = () => (
+      <MemoryRouter initialEntries={['/product/prod-out']}>
+        <Routes>
+          <Route path="/product/:id" element={<ProductPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(view());
+    await screen.findByText('49.99 INR');
+    mockIsAuthenticated = true;
+    rerender(view());
+    await waitFor(() => expect(catalogApi.getProduct).toHaveBeenCalledTimes(2));
+    await screen.findByText('49.99 INR');
+    expect(screen.getByText('Add to cart')).toBeInTheDocument();
+  });
   it('2. Already-in-stock product with listings does NOT show Notify Me button', async () => {
     (marketplaceApi.getSkuListings as any).mockResolvedValue([
       {

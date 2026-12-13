@@ -155,7 +155,10 @@ describe('Customer Address Book & Checkout Frontend Integration', () => {
     );
 
     await waitFor(() => {
-      expect(checkoutApi.createSession).toHaveBeenCalledWith({ addressId: 'addr-1' });
+      expect(checkoutApi.createSession).toHaveBeenCalledWith({
+        addressId: 'addr-1',
+        idempotencyKey: expect.any(String),
+      });
     });
 
     // Check that default address card shows as Selected

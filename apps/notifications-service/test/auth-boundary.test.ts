@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { HmacTokenVerifier } from '../src/auth/token-verifier.js';
 import { createAuthMiddleware, requireRoles } from '../src/auth/auth-middleware.js';
 import { UnauthorizedError, ForbiddenError } from '../src/errors/app-error.js';
@@ -9,9 +9,9 @@ describe('Authentication Boundary (Decoupled from Monolith User Database)', () =
   const verifier = new HmacTokenVerifier(secret);
 
   function makeToken(payload: Record<string, unknown>, key: string = secret): string {
-    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'AT' })).toString('base64url');
     const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const signature = createHash('sha256').update(`${header}.${body}.${key}`).digest('base64url');
+    const signature = createHmac('sha256', key).update(`${header}.${body}`).digest('base64url');
     return `${header}.${body}.${signature}`;
   }
 
@@ -54,7 +54,15 @@ describe('Authentication Boundary (Decoupled from Monolith User Database)', () =
 
   it('createAuthMiddleware attaches actor to FastifyRequest', async () => {
     const middleware = createAuthMiddleware(verifier);
-    const validToken = makeToken({ sub: 'usr-1', tid: 'ten-1', rol: 'CUSTOMER' });
+    expect(
+      verifier.verifyToken(makeToken({ sub: 'usr-1', tid: 'ten-1', rol: 'CUSTOMER' })),
+    ).toBeNull();
+    const validToken = makeToken({
+      exp: Math.floor(Date.now() / 1000) + 300,
+      sub: 'usr-1',
+      tid: 'ten-1',
+      rol: 'CUSTOMER',
+    });
 
     const req: any = {
       headers: {

@@ -104,14 +104,16 @@ export interface PaymentAttemptDto {
 }
 
 export const checkoutApi = {
+  getIntent: (id: string) => apiClient<PaymentIntentDto>(`/payments/intents/${id}`),
   createSession: async (options?: {
+    idempotencyKey?: string;
     addressId?: string | undefined;
     shippingAddress?: unknown;
   }): Promise<CheckoutSessionDto> => {
     return apiClient<CheckoutSessionDto>('/checkout/sessions', {
       method: 'POST',
       body: JSON.stringify({
-        idempotencyKey: `chk_${Date.now()}`,
+        idempotencyKey: options?.idempotencyKey ?? crypto.randomUUID(),
         addressId: options?.addressId,
         shippingAddress: options?.shippingAddress,
       }),
@@ -135,12 +137,12 @@ export const checkoutApi = {
     });
   },
 
-  createPaymentIntent: async (sessionId: string): Promise<PaymentIntentDto> => {
+  createPaymentIntent: async (sessionId: string, key: string): Promise<PaymentIntentDto> => {
     return apiClient<PaymentIntentDto>('/payments/intents', {
       method: 'POST',
       body: JSON.stringify({
         checkoutSessionId: sessionId,
-        idempotencyKey: `pi_${sessionId}_${Date.now()}`,
+        idempotencyKey: key,
       }),
     });
   },
@@ -148,12 +150,13 @@ export const checkoutApi = {
   submitPaymentAttempt: async (
     intentId: string,
     paymentMethod = 'pm_card_visa',
+    phase: 'initial' | 'confirm' = 'initial',
   ): Promise<PaymentAttemptDto> => {
     return apiClient<PaymentAttemptDto>(`/payments/intents/${intentId}/attempts`, {
       method: 'POST',
       body: JSON.stringify({
         paymentMethod,
-        idempotencyKey: `att_${intentId}_${Date.now()}`,
+        idempotencyKey: `att_${intentId}_${phase}`,
       }),
     });
   },

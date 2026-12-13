@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 
 export interface AuthActor {
   userId: string;
@@ -25,26 +25,22 @@ export class HmacTokenVerifier implements ITokenVerifier {
 
   verifyToken(token: string): AuthActor | null {
     try {
-      const parts = token.split('.');
-      if (parts.length !== 3) return null;
-      const [header, claims, sig] = parts;
-      if (!header || !claims || !sig) return null;
-
-      const expectedSig = createHash('sha256')
-        .update(`${header}.${claims}.${this.secret}`)
-        .digest('base64url');
-
-      if (sig !== expectedSig) return null;
-
-      const body = JSON.parse(Buffer.from(claims, 'base64url').toString('utf-8')) as {
-        sub: string;
-        tid: string;
-        rol: string;
-        exp: number;
-      };
-
-      if (body.exp < Math.floor(Date.now() / 1000)) return null;
-
+      const { header, payload: body } = jwt.verify(token, this.secret, {
+        algorithms: ['HS256'],
+        complete: true,
+      });
+      if (
+        header.typ !== 'AT' ||
+        typeof body === 'string' ||
+        typeof body.exp !== 'number' ||
+        typeof body.sub !== 'string' ||
+        !body.sub ||
+        typeof body.tid !== 'string' ||
+        !body.tid ||
+        typeof body.rol !== 'string' ||
+        !body.rol
+      )
+        return null;
       const role = body.rol as 'ADMINISTRATOR' | 'MERCHANT' | 'CUSTOMER';
       if (!['ADMINISTRATOR', 'MERCHANT', 'CUSTOMER'].includes(role)) {
         return null;

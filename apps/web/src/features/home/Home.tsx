@@ -25,6 +25,7 @@ export const Home = () => {
   const { cart, addItem, updateQuantity, removeItem } = useCart();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<SearchProductResultDto[]>([]);
+  const [personalize, setPersonalize] = useState(true);
   const [recommendations, setRecommendations] = useState<RecommendationItemDto[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [categoryProducts, setCategoryProducts] = useState<SearchProductResultDto[] | null>(null);
@@ -68,7 +69,7 @@ export const Home = () => {
   // Both trending and personalized recommendations require a tenant session.
   useEffect(() => {
     setRecommendations([]);
-    if (restoringSession || !isAuthenticated || !user) return;
+    if (!personalize || restoringSession || !isAuthenticated || !user) return;
     let current = true;
     recommendationsApi.getPersonalized(4).then(
       ({ items }) => {
@@ -81,7 +82,7 @@ export const Home = () => {
     return () => {
       current = false;
     };
-  }, [restoringSession, isAuthenticated, user]);
+  }, [personalize, restoringSession, isAuthenticated, user]);
 
   useEffect(() => {
     if (banners.length <= 1) return;
@@ -441,11 +442,23 @@ export const Home = () => {
       </section>
 
       {/* Recommendations — plain secondary section, no accent headline tricks */}
-      {recommendations.length > 0 && (
+      {!personalize && (
+        <button
+          type="button"
+          className="mt-4 text-sm underline"
+          onClick={() => setPersonalize(true)}
+        >
+          Show suggestions again
+        </button>
+      )}
+      {personalize && recommendations.length > 0 && (
         <section aria-label="Recommended products" className="mt-6">
           <h2 className="text-sm font-semibold">Recommended based on your activity</h2>
           <p className="mt-0.5 text-[13px] text-muted-foreground">
-            Ranked from your browsing and cart items.
+            Shopping activity can influence these suggestions.{' '}
+            <button type="button" className="underline" onClick={() => setPersonalize(false)}>
+              Hide suggestions on this page
+            </button>
           </p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             {recommendations.map((item) => {
