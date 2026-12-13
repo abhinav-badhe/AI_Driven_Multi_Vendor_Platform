@@ -1,61 +1,71 @@
-import { ArrowLeft, ArrowUpRight, ShoppingBag, Store } from 'lucide-react';
-import { Link, Navigate } from 'react-router-dom';
-import { useAuth } from './AuthContext';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ShoppingBag, Store } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Button } from '../../components/ui/button';
 
 const choices = [
-  {
-    label: 'User',
-    path: '/user-sign-in',
-    icon: ShoppingBag,
-    hint: 'Shop, track orders and manage returns.',
-  },
-  {
-    label: 'Merchant',
-    path: '/merchant-sign-in',
-    icon: Store,
-    hint: 'Manage products, orders and payouts.',
-  },
+  { label: 'User', path: '/user-sign-in', icon: ShoppingBag },
+  { label: 'Merchant', path: '/merchant-sign-in', icon: Store },
 ];
 
-export function SignInChoice() {
-  const { user, isLoading } = useAuth();
-  if (isLoading)
-    return (
-      <p role="status" className="p-6">
-        Checking your session…
-      </p>
-    );
-  if (user) return <Navigate to="/account" replace />;
+export function SignInChoice({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event: Event) {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [open]);
+
   return (
-    <main className="min-h-screen bg-gradient-to-b from-emerald-50 to-white px-5 py-14">
-      <div className="mx-auto max-w-lg">
-        <Link to="/" className="inline-flex items-center gap-2 text-sm text-emerald-900">
-          <ArrowLeft size={16} /> Back to store
-        </Link>
-        <p className="mt-14 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">
-          Commerce
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Sign in</h1>
-        <p className="mt-2 mb-7 text-muted-foreground">Choose your account type to continue.</p>
-        <div className="grid gap-4">
-          {choices.map(({ label, path, icon: Icon, hint }) => (
+    <div className="relative" ref={container}>
+      <Button
+        ref={trigger}
+        size="sm"
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? 'sign-in-options' : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        Sign in
+        <ChevronDown aria-hidden className={open ? 'rotate-180' : ''} />
+      </Button>
+      {open && (
+        <nav
+          id="sign-in-options"
+          aria-label="Sign in as"
+          className="absolute right-0 top-full mt-2 w-44 rounded-xl border border-border bg-background p-1 shadow-lg"
+        >
+          {choices.map(({ label, path, icon: Icon }) => (
             <Link
               key={path}
               to={path}
-              className="group flex items-center gap-4 rounded-2xl border border-emerald-950/10 bg-white p-5 shadow-sm transition hover:border-emerald-600 hover:shadow-md focus-visible:outline-emerald-700"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring"
             >
-              <span className="rounded-xl bg-emerald-50 p-3 text-emerald-800 group-hover:bg-emerald-900 group-hover:text-white">
-                <Icon aria-hidden />
-              </span>
-              <span className="flex-1">
-                <strong className="text-lg font-semibold">{label}</strong>
-                <span className="block text-sm text-muted-foreground">{hint}</span>
-              </span>
-              <ArrowUpRight className="size-5 text-emerald-800" aria-hidden />
+              <Icon aria-hidden className="size-4 text-emerald-700" />
+              {label}
             </Link>
           ))}
-        </div>
-      </div>
-    </main>
+        </nav>
+      )}
+    </div>
   );
 }

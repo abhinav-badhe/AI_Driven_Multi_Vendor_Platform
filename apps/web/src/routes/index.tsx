@@ -1,4 +1,3 @@
-import { SignInChoice } from '../features/auth/SignInChoice';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../features/auth/AuthContext';
 import { CartProvider } from '../features/cart/CartContext';
@@ -74,10 +73,10 @@ export const AppRoutes = () => {
               <Route path="analytics" element={<AnalyticsDashboard />} />
               {/* /account renders the profile + tab panel when already logged in */}
               <Route path="account" element={<AccountPage />} />
+              <Route path="login" element={<Home />} />
               <Route path="verify-email" element={<VerifyEmailPage />} />
               <Route path="reset-password" element={<ResetPasswordPage />} />
             </Route>
-            <Route path="/login" element={<SignInChoice />} />
             <Route path="/register" element={<AccountPage portal="CUSTOMER" signup />} />
             <Route path="/user-sign-in" element={<AccountPage key="user" portal="CUSTOMER" />} />
             <Route

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { SignInChoice } from '../features/auth/SignInChoice';
 import { Heart, Search, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '../features/cart/CartContext';
 import { useAuth } from '../features/auth/AuthContext';
@@ -15,6 +16,9 @@ export const CustomerLayout = () => {
   const { isAuthenticated, user, logout } = useAuth();
   const [navSearch, setNavSearch] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
+  const showSignIn = location.pathname === '/login';
+  if (showSignIn && isAuthenticated) return <Navigate to="/account" replace />;
 
   const handleNavSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -68,11 +72,11 @@ export const CustomerLayout = () => {
             )}
             <Link to="/wishlist" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
               <Heart aria-hidden />
-              Wishlist
+              <span className="max-sm:sr-only">Wishlist</span>
             </Link>
             <Link to="/cart" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
               <ShoppingCart aria-hidden />
-              Cart
+              <span className="max-sm:sr-only">Cart</span>
               {itemCount > 0 && <Badge variant="default">{itemCount}</Badge>}
             </Link>
             {isAuthenticated ? (
@@ -105,9 +109,7 @@ export const CustomerLayout = () => {
                 </Button>
               </>
             ) : (
-              <Link to="/login" className={cn(buttonVariants({ size: 'sm' }))}>
-                Sign in
-              </Link>
+              <SignInChoice key={location.key} defaultOpen={showSignIn} />
             )}
           </div>
         </div>

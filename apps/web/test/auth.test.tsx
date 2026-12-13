@@ -1,7 +1,7 @@
 import { SignInChoice } from '../src/features/auth/SignInChoice';
 import { AccountPage } from '../src/features/auth/AccountPage';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, cleanup, act, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, act, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../src/features/auth/AuthContext.js';
 import { MerchantLayout } from '../src/layouts/MerchantLayout.js';
@@ -391,6 +391,9 @@ describe('Phase B – Frontend Authentication Security Properties', () => {
         </MemoryRouter>
       </AuthProvider>,
     );
+    const trigger = screen.getByRole('button', { name: 'Sign in' });
+    expect(screen.queryByRole('navigation')).toBeNull();
+    fireEvent.click(trigger);
     expect((await screen.findByRole('link', { name: /User/ })).getAttribute('href')).toBe(
       '/user-sign-in',
     );
@@ -398,6 +401,12 @@ describe('Phase B – Frontend Authentication Security Properties', () => {
       '/merchant-sign-in',
     );
     expect(screen.queryByText(/admin/i)).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.queryByRole('navigation')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
   it.each([
     ['CUSTOMER', 'User'],
