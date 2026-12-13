@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Brand } from './Brand';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -114,9 +115,9 @@ export function SidebarShell({
     <div className="flex min-h-screen bg-background text-foreground">
       {/* Desktop sidebar */}
       <aside className="hidden w-52 shrink-0 border-r border-border md:flex md:flex-col">
-        <div className="flex h-12 items-center border-b border-border px-3">
-          <Link to="/" className="text-sm font-semibold tracking-tight">
-            {title}
+        <div className="flex h-14 items-center border-b border-border px-3">
+          <Link to="/" aria-label="VendorSphere">
+            <Brand />
           </Link>
         </div>
         <div className="flex-1 overflow-y-auto">{nav}</div>
@@ -131,8 +132,10 @@ export function SidebarShell({
             aria-hidden
           />
           <aside className="absolute left-0 top-0 flex h-full w-60 flex-col bg-background shadow-md">
-            <div className="flex h-12 items-center justify-between border-b border-border px-3">
-              <span className="text-sm font-semibold">{title}</span>
+            <div className="flex h-14 items-center justify-between border-b border-border px-3">
+              <Link to="/" aria-label="VendorSphere">
+                <Brand />
+              </Link>
               <Button
                 variant="ghost"
                 size="icon"
@@ -149,7 +152,7 @@ export function SidebarShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact utilitarian topbar */}
-        <header className="flex h-12 items-center gap-2 border-b border-border px-3 md:px-4">
+        <header className="flex min-h-14 flex-wrap items-center gap-2 border-b border-border px-3 py-2 md:px-4">
           <Button
             variant="ghost"
             size="icon"
@@ -159,7 +162,14 @@ export function SidebarShell({
           >
             <Menu />
           </Button>
-          <div className="min-w-0 flex-1" />
+          <img
+            src="/vendorsphere.svg"
+            alt="VendorSphere"
+            width={30}
+            height={30}
+            className="md:hidden"
+          />
+          <span className="mr-auto text-sm font-semibold">{title}</span>
           {topbarRight}
         </header>
         <main className="min-w-0 flex-1">

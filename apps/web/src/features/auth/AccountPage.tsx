@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Brand } from '../../components/layout/Brand';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -829,9 +830,7 @@ export const AccountPage = ({
       </Link>
       <Card className="overflow-hidden rounded-2xl shadow-lg shadow-slate-900/5">
         <header className={cn('p-6 text-white', admin ? 'bg-slate-950' : 'bg-emerald-950')}>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-emerald-200">
-            {admin ? <ShieldCheck size={18} /> : <UserRound size={18} />} Commerce
-          </div>
+          <Brand inverse />
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">
             {title}{' '}
             {isForgotPassword

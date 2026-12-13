@@ -20,7 +20,7 @@ export const twoFactorApi = {
     return apiClient<TwoFactorStatusResponse>('/auth/2fa/status');
   },
 
-  async setup(issuer = 'Commerce Platform'): Promise<TwoFactorSetupResponse> {
+  async setup(issuer = 'VendorSphere'): Promise<TwoFactorSetupResponse> {
     return apiClient<TwoFactorSetupResponse>('/auth/2fa/setup', {
       method: 'POST',
       body: JSON.stringify({ issuer }),

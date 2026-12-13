@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <title>VendorSphere</title>
+  <defs>
+    <linearGradient id="teal" x1="12" y1="4" x2="48" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0aa77c"/>
+      <stop offset="1" stop-color="#00614f"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="32" fill="url(#teal)"/>
+  <path fill="#fff" d="M8 20h7.5l5.9 17.4L28 20h7.4L25 45h-7.3Z"/>
+  <path fill="#d1fff1" d="M55.6 22.8 52 27.3c-2.4-1.8-4.9-2.7-7.2-2.7-2 0-3 .8-3 2 0 1.3 1.3 1.8 5.4 2.8 5.5 1.3 8.4 3.2 8.4 7.7 0 5.3-4.2 8.4-10.6 8.4-4.8 0-9.1-1.5-12.2-4.4l4-4.5c2.5 2.1 5.4 3.3 8.5 3.3 2.2 0 3.5-.7 3.5-2 0-1.3-1.2-1.9-5.2-2.9-5.3-1.3-8.5-2.9-8.5-7.7 0-4.7 3.9-8 10.1-8 4.1 0 7.6 1.2 10.4 3.5Z"/>
+</svg>

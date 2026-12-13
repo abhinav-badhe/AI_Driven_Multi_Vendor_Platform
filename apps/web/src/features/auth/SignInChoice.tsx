@@ -35,7 +35,7 @@ export function SignInChoice({ defaultOpen = false }: { defaultOpen?: boolean })
   }, [open]);
 
   return (
-    <div className="relative" ref={container}>
+    <div className="relative z-10" ref={container}>
       <Button
         ref={trigger}
         size="sm"

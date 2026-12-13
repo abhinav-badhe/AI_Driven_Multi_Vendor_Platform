@@ -37,7 +37,7 @@ describe('Frontend Foundation', () => {
     await act(async () => {
       render(<AppRoutes />);
     });
-    expect(screen.getByText('Commerce')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'VendorSphere' }).getAttribute('href')).toBe('/');
     const urls = requests.mock.calls.map(([url]) => url);
     expect(urls.filter((url) => url.includes('/auth/refresh'))).toEqual([
       '/api/auth/refresh?optional=true',

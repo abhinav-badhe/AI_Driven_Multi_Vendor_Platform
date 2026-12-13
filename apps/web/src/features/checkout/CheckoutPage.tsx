@@ -259,7 +259,8 @@ export const CheckoutPage = () => {
                 : Math.round(activeSession.totalAmount * 100)
               : 0,
           currency: activeSession.currency || 'INR',
-          name: 'Commerce Marketplace',
+          name: 'VendorSphere',
+          image: new URL('/vendorsphere.svg', window.location.origin).href,
           description: `Order Payment (${activeSession.items.length} item${activeSession.items.length === 1 ? '' : 's'})`,
           order_id: intent.clientSecret || intent.id,
           prefill: {

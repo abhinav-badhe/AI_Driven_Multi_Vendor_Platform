@@ -9,6 +9,7 @@ import { Button, buttonVariants } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { cn } from '../lib/utils';
+import { Brand } from '../components/layout/Brand';
 
 // Compact storefront topbar: utilitarian, left-aligned, no hero nav.
 export const CustomerLayout = () => {
@@ -32,14 +33,19 @@ export const CustomerLayout = () => {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background">
-        <div className="mx-auto flex h-12 w-full max-w-6xl items-center gap-3 px-3 md:px-4">
-          <Link to="/" className="shrink-0 text-sm font-semibold tracking-tight">
-            Commerce
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 max-[360px]:px-2 md:gap-x-4 md:px-4">
+          <Link to="/" aria-label="VendorSphere" className="shrink-0 rounded-full">
+            <Brand />
           </Link>
 
           <form
             onSubmit={handleNavSearch}
-            className="relative min-w-0 max-w-md flex-1"
+            className={cn(
+              'relative order-last w-full min-w-0',
+              isAuthenticated
+                ? 'xl:order-none xl:max-w-md xl:flex-1'
+                : 'md:order-none md:max-w-md md:flex-1',
+            )}
             role="search"
           >
             <Search
@@ -56,7 +62,7 @@ export const CustomerLayout = () => {
             />
           </form>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
             {isAuthenticated && (
               <>
                 <Link to="/orders" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
@@ -70,11 +76,17 @@ export const CustomerLayout = () => {
                 </Link>
               </>
             )}
-            <Link to="/wishlist" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
+            <Link
+              to="/wishlist"
+              className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'max-sm:px-1.5')}
+            >
               <Heart aria-hidden />
               <span className="max-sm:sr-only">Wishlist</span>
             </Link>
-            <Link to="/cart" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+            <Link
+              to="/cart"
+              className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'max-sm:px-1.5')}
+            >
               <ShoppingCart aria-hidden />
               <span className="max-sm:sr-only">Cart</span>
               {itemCount > 0 && <Badge variant="default">{itemCount}</Badge>}
@@ -86,7 +98,7 @@ export const CustomerLayout = () => {
                   className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'max-w-40')}
                 >
                   <User aria-hidden />
-                  <span className="truncate">{user?.email}</span>
+                  <span className="truncate max-lg:sr-only">{user?.email}</span>
                 </Link>
                 {user?.role === 'MERCHANT' && (
                   <Link
