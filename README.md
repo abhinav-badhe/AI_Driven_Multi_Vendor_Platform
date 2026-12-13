@@ -1,1231 +1,647 @@
 # AI-Driven Multi-Vendor Predictive Commerce Platform
 
-> **Complete Project Proposal, End-to-End Workflow & Corrected Production Architecture**
-> Stack: **React.js • Node.js • PostgreSQL • Event-Driven Architecture • Analytics • ML/DL • LLM • WhatsApp**
+A marketplace where several merchants can sell the same product, customers can compare offers and check out across stores, and each merchant can manage its own stock and orders. The platform also turns commerce records into sales reports, product recommendations, demand forecasts, stockout estimates, purchase propensity scores and order anomaly flags.
 
----
+[Storefront](https://ai-driven-multi-vendor-platform.vercel.app/) · [API health](https://commerce-api-3h43.onrender.com/health) · [Run locally](#run-locally) · [Architecture](#system-architecture) · [Prediction models](#predictive-machine-learning) · [Presentation and exam guide](#presentation-and-exam-guide)
 
-## 0. How to Use This README (Read First — Especially If You Are an AI/Implementation Agent)
+**The central design decision** is to separate a product from a seller's offer. The catalog describes an item once. Each merchant attaches a price and inventory to a particular variant. The checkout combines those offers for the buyer, then creates a separate order for each seller. This separation also determines what search can display, which rows a merchant can change and how the ledger attributes earnings.
 
-This README consolidates **two source documents**:
+This guide describes the implementation in this repository. The [previous README](README-OLD.md) is preserved as historical material. The source links below are the best references for checking behavior.
 
-1. **Original Proposal** – "AI-Driven Multi-Vendor Predictive Commerce Platform: Complete Project Proposal, End-to-End Workflow & Production Architecture" (43 sections, includes a WhatsApp reference implementation based on Node.js + Express + MongoDB + Meta WhatsApp Business Platform).
-2. **Corrected Production Architecture** – the revised version that preserves the same 43-section structure and project intent but adds architectural corrections. **This is the authoritative, synchronized architecture baseline.**
+## Contents
 
-**Precedence rule:** Where the two documents differ, the **Corrected Production Architecture wins**. The original's WhatsApp reference-implementation details (§19.1–19.9) are preserved in this README (see **Section 19 and Appendix A**) as _operational knowledge and platform constraints_, but any part of them that conflicts with the corrected baseline (e.g. MongoDB, boolean-only inventory, self-reported UPI payment as "truth", independent chat order schema) is **not** the target architecture. Those conflicts are listed explicitly in **Appendix B**.
+1. [A purchase across two stores](#a-purchase-across-two-stores)
+2. [Features by role](#features-by-role)
+3. [System architecture](#system-architecture)
+4. [Database design](#database-design)
+5. [Checkout, payments and fulfillment](#checkout-payments-and-fulfillment)
+6. [Search, events and reporting](#search-events-and-reporting)
+7. [Recommendations](#recommendations)
+8. [Predictive machine learning](#predictive-machine-learning)
+9. [Assistant and WhatsApp](#assistant-and-whatsapp)
+10. [Authentication and isolation](#authentication-and-isolation)
+11. [Run locally](#run-locally)
+12. [Optional services and integrations](#optional-services-and-integrations)
+13. [API guide](#api-guide)
+14. [Testing and operations](#testing-and-operations)
+15. [Presentation and exam guide](#presentation-and-exam-guide)
 
-**Rules for any implementation agent:**
+## A purchase across two stores
 
-- Detailed DDL, OpenAPI contracts, event schemas, repository structure, environment configuration, deployment manifests and phase-specific prompts must be generated **from this baseline and must not contradict it**.
-- Items listed under **Open Production Decisions (Section 44)** are _controlled project decisions_. **Do not silently guess them.** Record them as configuration/ADR decisions once approved.
-- Build order matters: core commerce must be correct, observable and testable **before** advanced AI is introduced (Section 42).
+Suppose two sellers offer the same black, 128 GB phone. A shopper selects the cheaper phone offer and adds headphones from another seller. These numbers illustrate the data model.
 
----
+| Cart line           | Seller | Quantity | Unit price | Line total |
+| ------------------- | ------ | -------: | ---------: | ---------: |
+| Black phone, 128 GB | A      |        1 |    ₹15,000 |    ₹15,000 |
+| Headphones          | B      |        2 |     ₹1,200 |     ₹2,400 |
 
-## Table of Contents
+With no discounts or additional charges, the customer sees **one ₹17,400 order**. Seller A receives a ₹15,000 seller order. Seller B receives a ₹2,400 seller order. Each ships its own items. The phone offered by the other seller retains its own price and available stock.
 
-1. [Executive Summary](#1-executive-summary)
-2. [Problem Statement](#2-problem-statement)
-3. [Project Objectives](#3-project-objectives)
-4. [Users and Actors](#4-users-and-actors)
-5. [High-Level Product Scope](#5-high-level-product-scope)
-6. [Complete End-to-End Workflow](#6-complete-end-to-end-workflow)
-7. [Customer Workflow](#7-customer-workflow)
-8. [Multi-Vendor Workflow](#8-multi-vendor-workflow)
-9. [Product and Catalog Model](#9-product-and-catalog-model)
-10. [Inventory Architecture](#10-inventory-architecture)
-11. [Database Architecture](#11-database-architecture)
-12. [Database Engineering Concepts](#12-database-engineering-concepts)
-13. [Transaction and Idempotency Design](#13-transaction-and-idempotency-design)
-14. [Search and Discovery](#14-search-and-discovery)
-15. [Recommendation Architecture](#15-recommendation-architecture)
-16. [Predictive Analytics](#16-predictive-analytics)
-17. [Predictive Customer Engagement Workflow](#17-predictive-customer-engagement-workflow)
-18. [Analytics Architecture](#18-analytics-architecture)
-19. [LLM + WhatsApp Architecture](#19-llm--whatsapp-architecture)
-20. [LLM Security and Guardrails](#20-llm-security-and-guardrails)
-21. [RAG Architecture](#21-rag-architecture)
-22. [Security Architecture](#22-security-architecture)
-23. [Threat Model](#23-threat-model)
-24. [Event-Driven Architecture](#24-event-driven-architecture)
-25. [Event Reliability](#25-event-reliability)
-26. [Caching and Performance](#26-caching-and-performance)
-27. [Failure and Recovery Workflows](#27-failure-and-recovery-workflows)
-28. [Distributed-System Concepts](#28-distributed-system-concepts)
-29. [ML and Deep Learning Strategy](#29-ml-and-deep-learning-strategy)
-30. [AI/ML Evaluation](#30-aiml-evaluation)
-31. [Observability and SRE](#31-observability-and-sre)
-32. [DevOps and CI/CD](#32-devops-and-cicd)
-33. [Testing Strategy](#33-testing-strategy)
-34. [System Design Trade-offs](#34-system-design-trade-offs)
-35. [Technology Stack and Responsibility](#35-technology-stack-and-responsibility)
-36. [Why This Architecture Is Production-Oriented](#36-why-this-architecture-is-production-oriented)
-37. [Implementation Roadmap](#37-implementation-roadmap)
-38. [Proposed Project Deliverables](#38-proposed-project-deliverables)
-39. [Definition of Done](#39-definition-of-done)
-40. [Final Project Workflow — Manager View](#40-final-project-workflow--manager-view)
-41. [Expected Business and Technical Outcomes](#41-expected-business-and-technical-outcomes)
-42. [Scope Governance](#42-scope-governance)
-43. [Conclusion](#43-conclusion)
-44. [Architectural Invariants & Open Production Decisions](#44-architectural-invariants--open-production-decisions)
+The API represents listing and order amounts in minor currency units. For INR, ₹17,400 is `1740000` paise. An order line carries a snapshot of what was purchased, so later changes to catalog content or listing prices do not redefine that purchase.
 
-- [Appendix A – WhatsApp Reference Implementation Details (from Original Proposal)](#appendix-a--whatsapp-reference-implementation-details-from-original-proposal)
-- [Appendix B – Original vs. Corrected: What Changed](#appendix-b--original-vs-corrected-what-changed)
-- [Appendix C – Glossary](#appendix-c--glossary)
+### Terms used throughout the project
 
----
+| Term                     | Meaning in this example                                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Tenant                   | The account boundary for a customer, merchant or the platform. A membership connects a user to that boundary with a role.                 |
+| Product                  | The shared catalog description of the phone.                                                                                              |
+| Stock keeping unit (SKU) | A specific variant, such as the black phone with 128 GB storage.                                                                          |
+| Listing                  | One merchant's offer for that SKU, including its price and selling status. Two merchants can have different listing IDs for the same SKU. |
+| Reservation              | A temporary hold against the selected listing's inventory during checkout.                                                                |
+| Payment intent           | A record of the amount and currency due for the checkout. Each attempt records a submission against that intent.                          |
+| Seller order             | The group of purchased lines one merchant is responsible for fulfilling.                                                                  |
+| Settlement               | The calculation of what a merchant is owed after commission, refunds and adjustments.                                                     |
 
-## 1. Executive Summary
+## Features by role
 
-The system is a **multi-vendor commerce platform** where:
+The [router](apps/web/src/routes/index.tsx) defines the screens. The [access policy](apps/api/src/modules/identity/rbac/policy.ts) and service-level ownership checks control data access.
 
-- **Merchants** register, manage stores and listings, maintain inventory, fulfill seller orders, and receive operational intelligence.
-- **Customers** discover products, compare merchant listings, purchase, manage post-order workflows, and interact through **web and WhatsApp**.
-- A **separate intelligence layer** captures business events and uses analytics, predictive models and recommendation systems to improve discovery, inventory planning and customer engagement.
-- A **conversational AI layer** connects WhatsApp to authorized backend tools so customers can ask about products, availability, alternatives, orders and eligible offers in natural language.
-- It is designed as an **extensible production-grade system, not a basic online store**.
+### Visitors and customers
 
-### Authoritative design principle
+| Area                     | What the implementation supports                                                                                                                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storefront and discovery | Promotional banners, category navigation, product grids, keyword search, filters, sorting and pagination. Product pages show variants, seller offers, prices and availability.                                                                                          |
+| Sign-in and profile      | The header dropdown offers User and Merchant. Customers can register, verify email, request another verification link, reset a password, manage two-factor authentication, and edit notification preferences.                                                           |
+| Saved items              | Add or remove wishlist items, move an available item to the cart, subscribe to back-in-stock notices and cancel subscriptions. Product views can establish price watches. Customers can inspect and remove watches.                                                     |
+| Cart and checkout        | Add a specific seller's listing, change quantity, remove or clear lines, select a delivery address, apply or remove a coupon, reserve stock, submit payment and see confirmation. The cart UI applies optimistic changes and protects newer edits from older responses. |
+| After purchase           | View order details, track shipments, request returns for eligible delivered quantities, follow return progress and submit product reviews. Review records support purchase verification and moderation.                                                                 |
+| Personalized discovery   | Signed-in users can receive ranked recommendations. The storefront also includes a chat panel for product and order questions.                                                                                                                                          |
 
-> **Transactional systems own facts; events distribute facts; analytics explains them; ML predicts; AI assists users using authorized facts.**
-> Search, caches, vector stores and models are **derived or computational systems** and must **not** silently become sources of transactional truth.
+Screen entry points include [Home](apps/web/src/features/home/Home.tsx), [Product](apps/web/src/features/catalog/Product.tsx), [Cart](apps/web/src/features/cart/CartContext.tsx), [Checkout](apps/web/src/features/checkout/CheckoutPage.tsx), [Orders](apps/web/src/features/orders/CustomerOrders.tsx) and [Account](apps/web/src/features/auth/AccountPage.tsx).
 
-### Key architectural commitments (corrected baseline)
+### Merchants
 
-- **Modular monolith first**, with explicit bounded contexts and transactional boundaries. Modules are independently testable and may later be extracted into services **only** when scale, ownership or deployment independence justifies the operational cost.
-- **PostgreSQL** is the authoritative transactional source of truth. **Redis** is limited to cache, rate limiting and selected ephemeral session state. Search indexes, analytics stores, vector stores and ML features are **derived representations**.
-- A **transactional outbox** publishes versioned domain events after successful DB commits. Consumers are **idempotent, retryable and observable**, with **dead-letter and replay** mechanisms.
-- **Marketplace orders** explicitly support **one customer order containing multiple seller orders**, seller-specific fulfillment, partial cancellation/return/refund, and settlement.
-- **Payment is a separate bounded context**: payment intents, attempts, provider transactions, verified webhooks, refunds, reconciliation. Payment confirmation **never** relies solely on a client or conversational message.
-- **Conversational AI** accesses live commerce **only through authenticated, authorized, validated tools**. The model cannot issue SQL, select arbitrary records, bypass tenant boundaries, or invent live price, stock, payment or order facts.
+The [seller hub](apps/web/src/features/merchant/MerchantDashboard.tsx) starts at `/merchant`. It summarizes gross order value, active listings, sellable units, open orders, account balances and recent orders.
 
-The original proposal's core separation of transactional truth, asynchronous events, analytics, predictive intelligence and conversational AI is **retained**; the corrections make the boundaries **implementable rather than conceptual**.
+- **Onboarding and settings.** Create a business profile, edit store details and submit the profile for review. The platform tracks verification state.
+- **Listings.** Work with catalog products and SKUs, create seller offers, edit pricing and change listing status. The detailed listing view joins product information and stock so sellers can identify merchandise by name.
+- **Inventory.** Inspect on-hand, reserved and available quantities. Increase or decrease stock, adjust non-sellable quantities through the API and inspect movement records.
+- **Orders and logistics.** Work with the merchant's portion of a purchase, update fulfillment progress, manage shipments and tracking, and process eligible returns.
+- **Customer feedback and pricing.** Review the store's product feedback and manage merchant promotions with discount values, product or category targeting and validity rules.
+- **Finance and analysis.** Inspect balances, ledger entries, sales and product reports, operational summaries, model jobs, prediction results and retraining controls.
 
----
+[Merchant screens](apps/web/src/features/merchant) · [Merchant API client](apps/web/src/features/merchant/api/merchant.ts) · [Shared analytics dashboard](apps/web/src/features/analytics/AnalyticsDashboard.tsx)
 
-## 2. Problem Statement
+### Platform administrators
 
-Traditional e-commerce systems often separate catalog, inventory, customer engagement and analytics. This platform integrates them while keeping responsibilities architecturally separated. Problems addressed:
+The administrator enters `/admin` directly. The public sign-in dropdown has no administrator option. After authentication the [admin dashboard](apps/web/src/features/admin/AdminDashboard.tsx) shows marketplace activity, merchant verification counts, listings, orders and account information.
 
-- Multiple merchants must sell the **same canonical product/SKU** without duplicating product identity, while retaining **merchant-specific price, stock, fulfillment and commercial terms**.
-- Customers need discovery, **vendor comparison**, availability, **alternatives**, checkout, payment, delivery, returns and refunds across **potentially multiple sellers in one cart**.
-- Merchants need **tenant-isolated** operational visibility, inventory controls, seller-order workflows, settlement visibility, demand visibility and **predictive insights** (including potential stockouts).
-- Customer behavior can be converted into analytics and predictive signals.
-- Customers increasingly expect **conversational access** through messaging channels.
-- Commerce workflows must remain **correct under concurrency, retries, duplicate webhooks, provider timeouts and partial failures**.
-- AI responses about live commerce must be **grounded in authoritative backend facts** and must respect customer, merchant and administrator authorization.
-- The system must support analytics and ML **without allowing analytical or AI workloads to compromise transactional correctness**.
-- The platform must remain **secure, observable, scalable and resilient** as functionality grows.
+| Responsibility             | Screens and operations                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Access and governance      | Inspect users, roles, active status and authentication audit records. Review merchant submissions and approve or reject profiles. |
+| Marketplace                | Manage categories, products and SKUs. Inspect seller listings and inventory across the marketplace. Moderate reviews.             |
+| Campaigns                  | Manage promotional banners and platform promotions. Inspect promotion analytics.                                                  |
+| Transactions               | Inspect customer orders, payment activity, refunds, financial summaries and settlement runs.                                      |
+| Operations                 | Inspect outbox events and notifications, retry failed work, rebuild search or recommendations, and run the price-alert sweep.     |
+| Intelligence and messaging | Review analytics and model results, inspect WhatsApp integration status, conversations, webhook history and AI audit information. |
 
----
+See the [admin screens](apps/web/src/features/admin) and [navigation definitions](apps/web/src/components/layout/AppShell.tsx). Some maintenance operations are available directly through the API. A dashboard count is based on the records loaded by that screen. Use the reporting endpoints when a date range or aggregation matters.
 
-## 3. Project Objectives
+## System architecture
 
-1. Build a **complete multi-vendor commerce workflow**: merchant onboarding → catalog → listing → inventory → cart → checkout → payment → seller order → fulfillment → return/refund → settlement (plus post-order lifecycle).
-2. Define **explicit bounded contexts, ownership rules, module dependency rules and transactional boundaries** _before_ implementation.
-3. Design a **normalized, transactionally consistent PostgreSQL** data model with **immutable financial and inventory history**.
-4. Implement **secure customer, merchant and administrator access** with tenant isolation and object-level authorization.
-5. Provide **search and discovery as derived read models** with authoritative transactional filtering (fast discovery via structured filters and progressively enhanced semantic search).
-6. Create a **reliable event platform**: transactional outbox, versioned contracts, idempotent consumers, retries, DLQ, replay (event-driven analytics pipeline).
-7. Implement **analytics and ML** with measurable data quality, evaluation, lineage, model versioning and rollback; implement recommendations and predictive use cases with measurable evaluation.
-8. Connect **WhatsApp** through a secure webhook and conversation gateway, with policy-controlled LLM tools and deterministic fallbacks. Ensure AI cannot access arbitrary DB operations or fabricate live commerce facts.
-9. Demonstrate **production system-design concepts**: caching, queues, idempotency, concurrency, resilience, observability, CI/CD, backup/restore, disaster recovery.
-10. Document **architecture trade-offs** and provide a path from an initial modular implementation to independently scalable components.
+The main backend is a **modular monolith**. Fastify builds the domain services in one Node.js process. By default those services call one another directly and share PostgreSQL. The repository also contains independently runnable notification and ML inference applications. Several domains have HTTP client adapters, which are integration boundaries rather than evidence of independently deployed servers.
 
----
-
-## 4. Users and Actors
-
-| Actor             | Responsibilities                                                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Customer**      | Browse/search, compare listings, cart, checkout, payment, orders, returns, reviews, preferences, and conversational assistance (web + WhatsApp).           |
-| **Merchant**      | Registration/verification, store management, listings, prices/offers, inventory, seller orders, fulfillment, returns, and merchant analytics.              |
-| **Administrator** | Merchant approval, catalog governance, moderation, disputes, refunds where authorized, platform configuration, security, audit, and analytics.             |
-| **AI/Automation** | Interpret requests, retrieve authorized facts, propose or execute **explicitly permitted** tools, generate grounded responses, trigger eligible workflows. |
-| **System/Worker** | Process events, notifications, search indexing, analytics ingestion, reconciliation, scheduled jobs and ML pipelines.                                      |
-
----
-
-## 5. High-Level Product Scope
-
-| Layer                 | Core capabilities                                                                                                                            |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Core Commerce**     | Identity, merchants, catalog, variants/SKUs, listings, inventory, cart, checkout, orders, payments, fulfillment, returns and refunds.        |
-| **Marketplace**       | Seller orders, commissions, seller earnings, settlement eligibility, payouts and financial ledger.                                           |
-| **Discovery**         | Search, autocomplete, filters, vendor comparison, similar products, progressively enhanced semantic retrieval.                               |
-| **Intelligence**      | Analytics, dashboards, recommendations, demand forecasting, stockout prediction, propensity and anomaly detection.                           |
-| **Conversational AI** | WhatsApp webhook, conversation management, intent understanding, policy-controlled tools, RAG where appropriate, grounded responses, alerts. |
-| **Platform**          | Security, observability, CI/CD, resilience, audit, backup/recovery, configuration and feature flags.                                         |
-
----
-
-## 6. Complete End-to-End Workflow
-
-```
-CUSTOMER / MERCHANT / ADMIN
-        │
-        ▼
-React Web Apps  /  WhatsApp
-        │
-        ▼
-CDN / WAF / API Gateway
-        │
-        ▼
-Authentication + Authorization + Tenant Context
-        │
-        ▼
-Node.js Modular Monolith
-┌──────────────────────────────────────────────────────────────┐
-│ Identity  Merchant  Catalog  Inventory  Commerce             │
-│ Cart  Checkout  Order  Payment  Fulfillment  Returns         │
-│ Promotion  Search  Notification  Customer  Admin  AI         │
-└──────────────────────────────────────────────────────────────┘
-        │
-        ▼
-PostgreSQL — Transactional Truth
-        │
-        ▼
-Transactional Outbox
-        │
-        ▼
-Event Bus / Queue
-┌──────────────────────────────────────────────────────────────┐
-│ Search  Analytics  Notifications  Reconciliation             │
-│ ML/Features  Integrations  Background Workers                │
-└──────────────────────────────────────────────────────────────┘
-        │
-        ▼
-AI Orchestrator
-Policy → Authorization → Tool Validation → Authorized Commerce API
-        │
-        ▼
-Grounded Response / Action
+```mermaid
+flowchart TB
+    Browser["Browser · React storefront and dashboards"] --> Proxy["Vite or Vercel /api rewrite"]
+    Proxy --> API["Fastify API · identity, validation and routing"]
+    API --> Commerce["Catalog, offers, inventory, checkout and orders"]
+    API --> Ops["Payments, shipping, returns and ledger"]
+    API --> Reads["Search, reports and recommendations"]
+    API --> Assistant["Chat, retrieval and WhatsApp tools"]
+    Assistant --> Commerce
+    Commerce --> DB[(PostgreSQL)]
+    Ops --> DB
+    Reads --> DB
+    API -. cache and rate limits .-> Redis[(Redis)]
+    DB --> Relay["Outbox relay and consumers"]
+    Relay --> Reads
+    Relay --> Notify["Notification module or HTTP service"]
+    Notify -. email .-> Resend["Resend"]
+    Reads --> Models["ML jobs and feature preparation"]
+    Models --> Python["Local Python training and inference"]
+    Models -. optional inference .-> FastAPI["FastAPI prediction service"]
+    Python --> Artifacts["Joblib artifacts"]
+    FastAPI --> Artifacts
+    Models --> DB
 ```
 
-**Service extraction is not assumed.** The initial implementation is a modular monolith with strict module boundaries. Independent services are an **evolution option, not a default deployment requirement**.
+### Technology and source map
 
-_(The original proposal's diagram showed: Node.js Backend → Catalog / Search / Inventory / Cart / Orders → PostgreSQL → Transactional Outbox → Event Bus → Analytics / ML / Notifications → Dashboards / Predictions / WhatsApp → Recommendation/Forecast → AI Orchestrator (LLM + RAG + Tools) → Authorized Commerce APIs. The corrected diagram above supersedes it.)_
+| Path                                                                                  | Responsibility and implementation                                                                                                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [apps/web](apps/web)                                                                  | React 18, TypeScript, React Router, Vite, Tailwind CSS, Lucide icons and shared UI components. Context providers manage authentication and cart state.        |
+| [apps/api/src/app.ts](apps/api/src/app.ts)                                            | Composition root for Fastify 5. Selects database connections, domain services, remote adapters, workers, routes, authentication and provider implementations. |
+| [apps/api/src/http](apps/api/src/http)                                                | Request handling, route parameters, actor resolution, response caching and transport-level validation.                                                        |
+| [apps/api/src/modules](apps/api/src/modules)                                          | Business rules, service interfaces, domain-specific repositories, event consumers and HTTP adapters.                                                          |
+| [apps/api/src/infra](apps/api/src/infra)                                              | PostgreSQL pool and migrations, Redis, SQL search projections, model storage and AI persistence.                                                              |
+| [apps/notifications-service](apps/notifications-service)                              | Separate Fastify application with PostgreSQL storage, event ingestion, delivery attempts, preferences and internal service authentication.                    |
+| [ml](ml)                                                                              | Python feature engineering, generated training samples, scikit-learn estimators, training and prediction commands, and shared inference engine.               |
+| [apps/ml-service](apps/ml-service)                                                    | FastAPI wrapper around the shared inference engine. Validates requests and resolves artifact paths.                                                           |
+| [data.json](data.json)                                                                | Catalog-shaped data file with products and pagination metadata. Starting the application does not import this file.                                           |
+| [package.json](package.json) and [.github/workflows/ci.yml](.github/workflows/ci.yml) | npm workspaces, build and validation scripts, and the GitHub Actions workflow definition.                                                                     |
 
----
+The [API configuration](apps/api/src/config/index.ts) is parsed against a [Zod schema](apps/api/src/config/schema.ts). Some service modes are selected separately. For example, a remote prediction service can score models while training still runs locally. A remote notification service can own delivery while orders remain in the main database.
 
-## 7. Customer Workflow
+## Database design
 
-### 7.1 Registration and discovery
+The main application has [28 numbered SQL migrations](apps/api/src/infra/database/migrations). The [migration runner](apps/api/src/infra/database/migrations/runner.ts) compares their numeric prefixes with `schema_migrations`, sorts the pending files and executes each migration in a transaction. The standalone notification service maintains a separate schema and migration runner.
 
-Customer → Register/Login → Session → Home/Categories/Search → **search read model** → filters + **authorization-aware availability** + ranking → product/listing results.
+### Core relationships
 
-### 7.2 Product selection
+This diagram shows business relationships. It omits auxiliary tables and some cross-module references that are enforced in service code.
 
-Canonical Product → Variant/SKU → Eligible Merchant Listings → compare price/stock/fulfillment → select listing → add to cart → **server-side cart validation**.
-
-### 7.3 Checkout
-
-```
-Cart
- → Checkout Session
- → re-price / tax / shipping validation
- → promotion validation
- → inventory reservation
- → seller-order allocation
- → payment intent
- → payment provider
- → verified webhook
- → order confirmation
- → reservation allocation/commit
- → fulfillment
- → notification
-```
-
-**Failure handling is explicit:**
-
-- Payment failure → **releases reservations**.
-- Payment success with order-creation uncertainty → enters **reconciliation** (never charges again).
-- Expired checkout sessions → **release reservations**.
-- All transitions are **idempotent**.
-- Checkout must be idempotent and concurrency-safe. Payment and order state transitions are validated by the backend, **never trusted from the client**.
-
-### 7.4 Order lifecycle
-
-- **Customer Order:** `CREATED → PAYMENT_PENDING → PAID → PARTIALLY_FULFILLED / FULFILLED → COMPLETED`, with `CANCELLED` / `RETURNED` / `REFUNDED` transitions constrained by policy.
-- **Seller Orders** independently progress through seller fulfillment states (original doc's simple view: Created → Payment Confirmed → Processing → Packed → Shipped → Delivered → Review/Return/Refund where applicable).
-
-### 7.5 Out-of-stock workflow
-
-Requested listing unavailable
-→ check **eligible merchant listings for the same SKU** (same canonical product at other merchants)
-→ check **eligible variants**
-→ retrieve **similar products** (semantically similar)
-→ apply customer/business constraints
-→ rank alternatives
-→ present options.
-**Inventory availability is revalidated before purchase.**
-
----
-
-## 8. Multi-Vendor Workflow
-
-```
-Merchant Registration → Verification → Store → Canonical Product/SKU Mapping
-→ Merchant Listing → Price/Offer → Inventory Location/Balance → Publish
-→ Customer Discovery → Cart → Checkout → Customer Order → Seller Order Split
-→ Seller Fulfillment → Shipment → Delivery → Review/Return → Settlement
+```mermaid
+erDiagram
+    USERS ||--o{ TENANT_MEMBERSHIPS : holds
+    TENANTS ||--o{ TENANT_MEMBERSHIPS : scopes
+    TENANTS ||--o| MERCHANT_PROFILES : owns
+    CATEGORIES ||--o{ PRODUCTS : groups
+    PRODUCTS ||--o{ PRODUCT_SKUS : defines
+    PRODUCT_SKUS ||--o{ MERCHANT_LISTINGS : offered_as
+    TENANTS ||--o{ MERCHANT_LISTINGS : sells
+    MERCHANT_LISTINGS ||--o| INVENTORY_ITEMS : stocks
+    INVENTORY_ITEMS ||--o{ INVENTORY_RESERVATIONS : holds
+    INVENTORY_ITEMS ||--o{ INVENTORY_MOVEMENTS : records
+    CARTS ||--o{ CART_ITEMS : contains
+    MERCHANT_LISTINGS ||--o{ CART_ITEMS : selected_for
+    CARTS ||--o{ CHECKOUT_SESSIONS : starts
+    CHECKOUT_SESSIONS ||--o{ CHECKOUT_ITEMS : snapshots
+    CHECKOUT_SESSIONS ||--o| CUSTOMER_ORDERS : finalizes
+    CUSTOMER_ORDERS ||--|{ SELLER_ORDERS : splits_into
+    SELLER_ORDERS ||--|{ ORDER_ITEMS : contains
+    SELLER_ORDERS ||--o{ SHIPMENTS : fulfills
+    SHIPMENTS ||--|{ SHIPMENT_ITEMS : contains
+    ORDER_ITEMS ||--o{ RETURN_ITEMS : references
+    PAYMENT_INTENTS ||--o{ PAYMENT_ATTEMPTS : tracks
+    PAYMENT_INTENTS ||--o{ PAYMENT_REFUNDS : refunds
+    FINANCIAL_TRANSACTIONS ||--|{ LEDGER_ENTRIES : posts
+    FINANCIAL_ACCOUNTS ||--o{ LEDGER_ENTRIES : receives
 ```
 
-- A **canonical product is distinct from a merchant listing**. A listing is a **seller-specific offer for a purchasable SKU** and is the **commercial/inventory boundary** for marketplace stock. This lets multiple merchants sell the same product while keeping merchant-specific price, stock, offer and fulfillment information.
-- A **single customer order may contain multiple seller orders**. Each **seller order owns**: seller-specific items, fulfillment, shipment, cancellation eligibility, return handling and settlement calculations.
+### Where the data lives
 
----
+| Data group             | Representative tables                                                                                                                                                          | Why they are separate                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity               | `users`, `tenants`, `tenant_memberships`, `refresh_tokens`, `user_two_factor_auth`, `security_audit_events`                                                                    | Credentials belong to an identity. Permissions depend on an active membership in a tenant.                                                        |
+| Catalog and offers     | `categories`, `products`, `product_skus`, `merchant_profiles`, `merchant_listings`                                                                                             | A SKU is a variant. A listing is one seller's commercial offer for it.                                                                            |
+| Availability           | `inventory_items`, `inventory_reservations`, `inventory_movements`                                                                                                             | Separate the current balance, temporary holds and change history.                                                                                 |
+| Shopping               | `carts`, `cart_items`, `checkout_sessions`, `checkout_items`, `customer_addresses`, `wishlist_items`                                                                           | A cart changes frequently. A checkout captures the commercial details being validated.                                                            |
+| Marketing and feedback | `promotions`, `coupon_redemptions`, `promotional_banners`, `product_reviews`, `product_price_watches`, `back_in_stock_subscriptions`                                           | Campaigns, usage limits, moderation and alerts have distinct lifecycles.                                                                          |
+| Orders and money       | `customer_orders`, `seller_orders`, `order_items`, `payment_intents`, `payment_attempts`, `payment_refunds`, `payment_webhook_events`                                          | A single purchase can have multiple sellers, payment attempts and refund records.                                                                 |
+| Delivery               | `shipments`, `shipment_items`, `returns`, `return_items`, `carrier_shipment_operations`, `carrier_webhook_events`                                                              | Shipment and return quantities can cover only part of an order.                                                                                   |
+| Finance                | `financial_accounts`, `financial_transactions`, `ledger_entries`, `financial_adjustments`, `settlements`, `settlement_items`                                                   | Journal entries explain changes in account balances. A settlement groups eligible entries for a period.                                           |
+| Delivery of events     | `outbox_events`, `event_consumer_receipts`, `notifications`, `customer_notification_preferences`                                                                               | Publishing, consuming and notifying a recipient are separately tracked activities.                                                                |
+| Read models            | `search_product_projections`, `search_seller_offers`, `search_projection_state`, `analytics_order_facts`, `analytics_daily_metrics`, `derived_recommendations`                 | Search and reporting can be rebuilt from operational data.                                                                                        |
+| Prediction and AI      | `ml_models`, `ml_training_jobs`, `ml_predictions`, `ml_retraining_policies`, `ai_conversations`, `ai_messages`, `ai_knowledge_chunks`, `ai_whatsapp_webhooks`, `ai_audit_logs` | Model provenance, predictions, messages and integration audit records are retained separately. Trained estimator files live outside the database. |
 
-## 9. Product and Catalog Model
+## Checkout, payments and fulfillment
 
-```
-Category
- └── Subcategory
-      └── Product                      (canonical identity)
-           └── Variant / SKU           (purchasable configuration)
-                ├── Merchant Listing A
-                ├── Merchant Listing B
-                └── Merchant Listing C
-```
+### From a cart to a paid order
 
-- **Categories** = taxonomy. **Products** = canonical identity. **Variants/SKUs** = purchasable configurations. **Merchant listings** = seller-specific commercial offers. **Attributes** support filtering and search.
-- **Catalog governance** controls duplicates, incomplete/invalid data, moderation and publication state.
-- **Listing publication is separate from product approval.** A seller cannot publish an unapproved or commercially invalid listing merely because the canonical product exists.
-
----
-
-## 10. Inventory Architecture
-
-Inventory is associated with a **sellable merchant listing/SKU** and, where applicable, an **inventory location**.
-
-```
-Available = On Hand − Reserved − NonSellable
-```
-
-(Original definitions: **On Hand** = physical sellable quantity after stock adjustments; **Reserved** = quantity temporarily held for active checkout/order workflows; **Available** = On Hand − Reserved − other non-sellable quantity; **Incoming** = expected replenishment quantity.)
-
-**Lifecycle / state flow**
-
-```
-On Hand → Reserved → Allocated → Picked → Packed → Shipped → Delivered
-Reserved → Released
-Returned → Inspection → Restocked / Damaged
-```
-
-**Explicit inventory states** (where applicable): `AVAILABLE, RESERVED, ALLOCATED, PICKED, PACKED, SHIPPED, DELIVERED, RELEASED, RETURNED, INSPECTION, DAMAGED`.
-
-**Rules**
-
-- Maintain an **immutable inventory movement ledger**.
-- Use **DB transactions with row/version locking** (or equivalent **atomic conditional updates**) for reservations.
-- **Reservation expiry is mandatory** for abandoned checkout sessions.
-- Use **idempotency keys** for reservation and order operations.
-- **Redis and LLMs are never inventory truth.**
-- **Reconciliation** periodically compares derived balances with authoritative movements and **flags discrepancies without silently overwriting history**.
-
----
-
-## 11. Database Architecture
-
-| Bounded context         | Representative entities                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Identity & Access**   | users, roles, permissions, user_roles, sessions, refresh_tokens, authentication_events                                 |
-| **Merchant**            | merchants, stores, merchant_users, verification_records, merchant_settings                                             |
-| **Catalog**             | categories, products, variants, attributes, brands, catalog_approvals                                                  |
-| **Marketplace**         | merchant_listings, listing_prices, listing_offers, listing_publications                                                |
-| **Inventory**           | inventory_locations, inventory_balances, inventory_reservations, inventory_movements, stock_adjustments                |
-| **Cart & Checkout**     | carts, cart_items, checkout_sessions, checkout_items, checkout_attempts                                                |
-| **Orders**              | customer_orders, seller_orders, order_items, order_status_history, seller_order_status_history                         |
-| **Fulfillment**         | shipments, shipment_items, carriers, tracking_events, delivery_events                                                  |
-| **Payment**             | payment_intents, payment_attempts, payment_transactions, payment_webhooks, refunds, reconciliation_records             |
-| **Settlement**          | seller_accounts, commission_rules, seller_earnings, settlement_batches, payouts, payout_transactions, financial_ledger |
-| **Customer**            | addresses, preferences, wishlists, reviews, consents                                                                   |
-| **Promotion & Pricing** | offers, coupons, campaigns, promotion_rules, eligibility, pricing_snapshots, tax_snapshots, shipping_fee_snapshots     |
-| **Events**              | outbox_events, event_consumption, webhook_deliveries, event_replay_records                                             |
-| **Search**              | index_jobs, index_versions, search_audit where required (the search engine itself remains **derived**)                 |
-| **AI**                  | conversations, messages, tool_calls, ai_runs, ai_feedback, policy_decisions                                            |
-| **ML & Analytics**      | features, datasets, model_versions, predictions, candidates, outcomes, fact/dimension stores                           |
-| **Security & Audit**    | audit_logs, login_events, security_events, access_decisions                                                            |
-
-_(Original, simpler entity list for reference: Identity—users, roles, permissions, user_roles, sessions; Merchant—merchants, stores, merchant_users, verification_records; Catalog—categories, products, variants, attributes, brands; Marketplace—merchant_listings, listing_prices, listing_offers; Inventory—inventory, inventory_movements, reservations, stock_adjustments; Commerce—carts, cart_items, orders, order_items, shipments, returns; Payment—payment_intents, transactions, refunds, reconciliation; Customer—addresses, preferences, wishlists, reviews; Promotion—offers, coupons, campaigns, eligibility; Events—event_log, outbox_events, webhook_deliveries; AI—conversations, messages, tool_calls, ai_runs, ai_feedback; ML—features, model_versions, predictions, candidates, outcomes; Security—audit_logs, login_events, security_events.)_
-
-**Ownership rule:** Inventory truth → Inventory context; payment truth → Payment context; financial settlement truth → Settlement/Ledger context.
-
----
-
-## 12. Database Engineering Concepts
-
-- Normalization and **controlled denormalization** with explicit ownership.
-- Primary/foreign keys, unique/check/not-null constraints, and **state-validating constraints**.
-- **Composite, partial, covering and expression indexes** based on _measured_ query patterns.
-- Transactions and appropriate **isolation levels**; **optimistic versioning** (version columns) and **row locking** for contention points.
-- **Immutable** order financial snapshots, inventory movements, payment provider references and audit history (immutable order-price snapshots).
-- **Soft deletion** only where historical references must survive; **never use deletion to rewrite financial truth**.
-- **Partition** high-volume event/audit tables only after workload evidence.
-- Use **read replicas or analytical stores** for reporting rather than burdening OLTP.
-- All schema changes use **version-controlled migrations** with tested rollback/forward procedures; tested backup/restore.
-- **Tenant keys** are explicit on tenant-scoped data and enforced at application boundaries **and**, where appropriate, **PostgreSQL Row-Level Security (RLS)**.
-
----
-
-## 13. Transaction and Idempotency Design
-
-| Operation                 | Protection                                                                                               |
-| ------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Checkout**              | Idempotency key + checkout state machine + transactional validation.                                     |
-| **Inventory reservation** | Atomic availability check + reservation row + expiry + idempotency.                                      |
-| **Payment callback**      | Provider signature verification + provider event ID + idempotent state transition.                       |
-| **Webhook**               | Verified source + replay protection + durable event/message ID.                                          |
-| **Order cancellation**    | State-machine validation + compensating inventory/payment actions.                                       |
-| **Order creation**        | Unique checkout/idempotency reference; **never create a second order for the same successful checkout**. |
-| **Settlement**            | Immutable ledger entries + settlement batch idempotency + provider reference.                            |
-| **Event publishing**      | Transactional outbox; publish after commit; consumers remain idempotent.                                 |
-
----
-
-## 14. Search and Discovery
-
-```
-Customer Query → query understanding → lexical retrieval + semantic retrieval
-→ candidate merge → authoritative filters → availability/business rules
-→ ranking → results → search event
+```mermaid
+sequenceDiagram
+    actor Buyer
+    participant Web as React checkout
+    participant API as Fastify services
+    participant DB as PostgreSQL
+    participant Pay as Payment provider
+    participant Jobs as Event consumers
+    Buyer->>Web: Choose seller offers and quantities
+    Web->>API: Create checkout from cart
+    API->>DB: Save checkout and item snapshots
+    Web->>API: Set address, apply coupon if supplied, reserve
+    API->>DB: Check prices and hold available stock
+    alt Any line fails validation or reservation
+        API->>DB: Release acquired holds and record failure
+        API-->>Web: Return a checkout error
+    else Ready to pay
+        Web->>API: Create payment intent and submit attempt
+        API->>Pay: Process selected payment method
+        Pay-->>API: Success, further action or failure
+        opt Additional action required
+            API-->>Web: Request authentication
+            Web->>API: Submit confirmation
+        end
+        opt Payment attempt succeeds
+            Web->>API: Finalize checkout with intent ID
+            API->>DB: Commit buyer order, seller orders, items, redemption and events
+            API->>DB: Consume holds, link intent and clear cart
+            API-->>Web: Return order confirmation
+            Jobs->>DB: Process committed events and refresh derived data
+        end
+    end
 ```
 
-- **PostgreSQL remains authoritative** for product/listing state. Search engines are **derived read models** updated from committed changes/events. **Index lag must not be treated as license to report stale transactional stock or price.**
-- **Begin with PostgreSQL search** where appropriate. Introduce **OpenSearch/Elasticsearch** only when measured relevance, scale or latency requires it.
-- Progressively support: **autocomplete, typo tolerance, synonyms, facets, semantic retrieval** (embeddings for semantic similarity while retaining authoritative transactional filtering).
-- Use **zero-result searches** as catalog/product-discovery signals.
-- **Indexing pipeline:** Listing/Product Changed → outbox event → index job → versioned document → search engine. **Failed indexing retries and enters a DLQ; reindexing is replayable.**
+1. **Capture the cart.** The [checkout service](apps/api/src/modules/cart-checkout/internal/checkout-service.ts) creates an `OPEN` session with item snapshots and an expiry, 15 minutes by default. Delivery details can be captured from a saved address. The session is separate from the editable cart.
+2. **Revalidate.** The server checks ownership, expiry, listing status, price, currency and SKU state. A changed price can reject a stale checkout. The reservation path coordinates concurrent attempts through session states such as `VALIDATING`, `RESERVED` and `READY`.
+3. **Apply promotions.** The [pricing module](apps/api/src/modules/promotion-pricing) evaluates automatic offers and supplied coupon codes. Rules include fixed or percentage discounts, order/product/category scope, merchant eligibility, dates, minimum amounts, first-order conditions and usage limits. Redemption is finalized within order creation.
+4. **Authorize the purchase.** A [payment intent](apps/api/src/modules/payment/internal/payment-service.ts) belongs to a checkout. Attempts record individual submissions. The UI handles failure, further authentication and success. It includes Razorpay/UPI handling and a cash-on-delivery choice. Actual processing depends on the configured adapter. An internally successful COD flow does not establish that cash has already been collected.
+5. **Create the order.** The [order service](apps/api/src/modules/orders/internal/order-service.ts) checks the checkout state, payment success, ownership, checkout reference, amount and currency. It checks for an existing order by checkout or idempotency key, groups lines by merchant and captures catalog snapshots.
+6. **Commit and follow up.** The order transaction inserts the buyer and seller records, items, applicable redemption changes and outbox records. Inventory consumption, linking the intent back to the order and clearing the cart follow the transaction. A retry that finds an existing order can retry consumption. Logs and reconciliation matter if follow-up work fails.
 
----
+### Why two buyers cannot reserve the last unit through the same stock update
 
-## 15. Recommendation Architecture
+The [inventory repository](apps/api/src/modules/inventory/internal/inventory-repository.ts) applies the stock condition inside the PostgreSQL update. The simplified form below illustrates the concurrency boundary.
 
-```
-Behavior/catalog data → candidate generation → hard eligibility filters
-→ ranking → diversity/business rules → recommendation
-→ impression / click / cart / purchase / ignore
-→ feedback dataset → evaluation → next model version
-```
-
-**Candidate sources:** same-SKU alternatives (same product from another merchant), similar products/variants, frequently bought together, popularity, personalized history/ranking, trending products, price-sensitive alternatives, wishlist/recently-viewed items.
-
-**Eligibility** must exclude unavailable, unauthorized, unpublished, restricted or otherwise invalid listings **before ranking**. Recommendation is **never allowed to bypass inventory or commerce authorization.**
-
----
-
-## 16. Predictive Analytics
-
-| Use case            | Input signals                                                 | Output/action                              |
-| ------------------- | ------------------------------------------------------------- | ------------------------------------------ |
-| Demand forecasting  | Historical sales, seasonality, price, promotion, availability | Forecast → replenishment planning          |
-| Stockout prediction | Inventory, reservations, sales/reservation velocity, forecast | Risk/time-to-stockout → alert              |
-| Purchase propensity | Search, views, cart, purchase history                         | Intent score → personalization             |
-| Customer inactivity | Purchase intervals, engagement                                | Risk segment → eligible retention workflow |
-| Offer response      | Price/discount and historical response                        | Expected response → promotion analysis     |
-| Trend detection     | Search/view/purchase velocity                                 | Trend signal → merchant insight            |
-| Anomaly detection   | Orders, payments, inventory and operational metrics           | Anomaly score → review/alert               |
-
----
-
-## 17. Predictive Customer Engagement Workflow
-
-```
-Customer searches/views product → behavior event → feature generation
-→ propensity/recommendation model → notification eligibility
-→ consent + channel rules + frequency cap + quiet period + business rules
-→ WhatsApp / email / push template
-→ delivery / click / purchase outcome → analytics/ML feedback
+```sql
+UPDATE inventory_items
+SET reserved_quantity = reserved_quantity + $1,
+    version = version + 1
+WHERE id = $2
+  AND on_hand_quantity - reserved_quantity - non_sellable_quantity >= $1
+RETURNING id, reserved_quantity, version;
 ```
 
-- **A search event alone must not automatically trigger a message.**
-- Every outbound workflow must verify: **consent, channel eligibility, suppression rules, frequency caps, quiet periods, business purpose, and provider requirements.**
+For 12 on hand, 3 reserved and 2 non-sellable, **7 units are available**. If one request reserves all seven, the next request for one unit cannot satisfy the condition. A zero-row update signals that the hold failed. Expiry and cancellation release holds. Consumption reduces on-hand and reserved quantities. Stock movements preserve the reason for a change.
 
----
+A reservation protects availability and an idempotency key protects against repeating an operation. Both are needed. Two clicks on **Place order** and two different customers racing for the last item are different failure modes.
 
-## 18. Analytics Architecture
+### Delivery, returns and finance
 
-```
-Web/API/Merchant/WhatsApp events → event validation → durable event stream
-→ analytical ingestion → facts + dimensions → dashboards and governed feature datasets
-→ feature engineering → ML training/evaluation
-```
+- **Shipment.** Sellers create shipments against order items. The [fulfillment service](apps/api/src/modules/fulfillment/internal/fulfillment-service.ts) checks transitions, manages tracking and cancellation, processes carrier callbacks, and evaluates whether the seller's shipments are delivered. Carrier operations and webhook records support duplicate detection.
+- **Return.** Eligibility is based on delivered quantity less quantities already requested or returned. The return flow supports review, approval, rejection and cancellation. On completion, the service coordinates refund and inventory restocking. Shipment progress, return status and payment status are separate records.
+- **Ledger.** The [settlement service](apps/api/src/modules/settlement-ledger/internal/settlement-service.ts) supports order and refund ingestion, manual adjustments and settlement calculation. A journal requires positive amounts in one currency and equal debit and credit totals. Transaction creation, entries and balance changes are grouped atomically.
+- **Settlement.** The order-ingestion method defaults to 10% commission when a rate is omitted. For illustration, ₹1,000 gross at 10% allocates ₹100 commission and ₹900 before refunds or adjustments. A calculated settlement describes an accounting obligation. It does not prove that a bank transfer occurred.
 
-- **Example facts:** `fact_orders, fact_order_items, fact_product_views, fact_searches, fact_cart_events, fact_payments, fact_inventory_movements, fact_recommendation_impressions`.
-- **Example dimensions:** `dim_customer, dim_product, dim_variant, dim_merchant, dim_category, dim_date, dim_location`.
-- **Separate OLTP from heavy analytics.** Use an analytical store/warehouse where justified.
-- Track **freshness, completeness, uniqueness, validity, consistency and lineage**.
-- **Version event schemas**; maintain **source-to-feature lineage** for critical ML inputs.
-- Create business **dashboards** for customer, merchant and administrator views.
+## Search, events and reporting
 
----
+### Search and read performance
 
-## 19. LLM + WhatsApp Architecture
+A listing write and a search query have different data needs. [Search projections](apps/api/src/infra/search/sql-search-store.ts) combine product content with seller offers, price ranges and stock information. The SQL store persists generations of the projection. A rebuild prepares a replacement generation and switches the active one. Incremental sync endpoints and the search event consumer maintain individual records.
 
-```
-WhatsApp Provider → verified webhook → message normalization
-→ tenant/channel resolution → authenticated conversation context
-→ policy and intent layer → LLM → tool policy/authorization
-→ argument validation → authorized backend tool → authoritative result
-→ result validation → LLM response → output guardrails
-→ WhatsApp response → delivery/outcome event
-```
+The current SQL search path loads projection records and calls the shared TypeScript filtering and ranking logic. The [web search client](apps/web/src/features/search/api/search.ts) supports relevance, price and newest ordering, paging, category, brand and seller facets. Loading documents into application memory is an important scaling constraint for large catalogs.
 
-- **Selected transactional backend remains Node.js + PostgreSQL. MongoDB is NOT part of the chosen platform architecture.** Any WhatsApp reference implementation must use the **same transactional source of truth** rather than a competing order/catalog database.
-- **WhatsApp is a channel adapter.** Redis may hold short-lived ephemeral conversation state; **durable conversations, messages, tool calls, audit info and commerce references are persisted in PostgreSQL** per retention policy.
+The [browser API client](apps/web/src/api/client.ts) caches selected GETs, shares in-flight work and invalidates related entries after mutations. The [server cache helper](apps/api/src/http/cache-helper.ts) uses route-specific keys, lifetimes and invalidation tags. Redis supports caching and rate limiting. Cache failures have fallback paths. Checkout reads authoritative state again because cached search availability can lag.
 
-> Detailed Meta/WhatsApp platform constraints, flow-engine model, UPI workflow, field guide and go-live checklist from the original reference implementation are preserved in **Appendix A**.
+### Transactional outbox and background work
 
-### 19.1 WhatsApp Business Platform Fundamentals
-
-- WhatsApp Business Account (WABA) and phone number **identify the channel tenant**.
-- **Webhook** receives inbound messages, interactive selections, and delivery/status events.
-- **Catalog data is served from the authoritative commerce backend; chat is not a second catalog.**
-- Flow/conversation state is **tenant-scoped** and persisted appropriately.
-- **Orders are immutable commercial snapshots linked to the transactional order system.**
-- Provider constraints (message formats, template requirements, delivery windows, payload limits) are **configuration/adapter concerns** and must not leak into core domain logic.
-
-### 19.2 Channel Payload and Interaction Rules
-
-- Interactive controls use **stable IDs, not merchant-editable display labels**.
-- Lists and buttons are **paginated and validated against provider constraints** before sending.
-- **Every interactive path has a text fallback** and an explicit error/recovery message.
-- Outbound messages **outside provider-defined customer-care windows use approved templates** where required.
-- Media uses provider-reachable URLs or approved media upload flows; inaccessible media **falls back safely to text**.
-- **Provider webhook verification, replay protection and durable event IDs are mandatory.**
-
-### 19.3 Catalog Data Model for Conversational Commerce
-
-- Chat reads **canonical categories/products and eligible merchant listings through backend APIs**.
-- **Price and stock shown in conversation are fetched from current authorized commerce tools**; cached values are labeled/validated per freshness policy.
-- Portion/variant choices **map to real SKU/listing identifiers**.
-- Conversation product availability is **not a substitute for checkout-time inventory reservation**.
-
-### 19.4 Conversational Commerce Flow
-
-- **Browse → Product → Variant/Listing → Cart → Checkout Session → payment/order workflow.**
-- Empty results, unavailable products, invalid inputs and failed dependencies produce **recoverable responses, not dead ends**.
-- Global commands (**STATUS, HELP, CANCEL**) are intercepted by a **controlled command layer**; **authorization is rechecked before action**.
-
-### 19.5 Payments over WhatsApp
-
-- Where a gateway is not yet integrated, a **UPI intent link may be used only as an explicitly lower-assurance/manual verification workflow**. The chat layer **does not move money** and **does not mark payment successful merely because the customer says it was paid**.
-- For production automated payments, the **provider callback/webhook is the source of payment confirmation** after **signature verification, event deduplication and state validation**.
-- Manual verification is a **transitional operating mode**, not the definition of payment truth.
-
-### 19.6 Order Lifecycle in Chat Commerce
-
-- Chat references the **core Customer Order / Seller Order model**. It does **not** create an independent order schema that can diverge from web checkout.
-- **Payment and order status are separate state machines.** Customer-visible status is **derived from authoritative states and permission-filtered data**.
-
-### 19.7 Inventory Model
-
-- A lightweight availability flag may exist only as a **presentation optimization**. Production checkout uses **authoritative listing/SKU inventory balances and atomic reservations**. A boolean cannot guarantee stock correctness under concurrency.
-- All stock-affecting operations use the **inventory bounded context and ledger**.
-
-### 19.8 Multi-Tenancy, Sessions and Webhook Reliability
-
-- Resolve tenant from **verified channel identity**; carry tenant context through **every** application/repository operation.
-- **Reject / fail closed** on missing tenant context for tenant-scoped operations.
-- Redis may hold short-lived session state, but **durable message/event IDs and important conversation records survive restarts**.
-- **Duplicate inbound deliveries are deduplicated by durable provider message/event ID.**
-- **Delivery/read status events update message telemetry only and never trigger conversational business actions.**
-
-### 19.9 Operational Field Guide and Go-Live Checklist
-
-- Webhook subscribed; signature/verification checks tested against the live endpoint.
-- Secrets/tokens stored outside source control and rotated per policy.
-- Interactive payloads validated against provider constraints and paginated.
-- Merchant settings, payment configuration, serviceability, templates and notification preferences complete.
-- Payment, order, inventory and notification **failure paths tested end-to-end**.
-- Support and escalation paths exist inside the channel.
-- Provider outage, duplicate delivery, stale session and webhook replay tests have passed.
-
-### 19.10 Example
-
-Customer: _"Is iPhone 15 available under my budget?"_
-→ LLM identifies intent/constraints
-→ `search_products(query, filters)`
-→ backend retrieves **eligible listings**
-→ inventory/price validation
-→ LLM explains current options
-→ **grounded response**.
-
-### 19.11 Tool Examples
-
-- `search_products(query, filters)`
-- `get_product(product_id)`
-- `compare_vendor_listings(product_id)`
-- `check_inventory(listing_id)`
-- `find_similar_products(product_id, constraints)`
-- `get_order(order_id)`
-- `subscribe_alert(customer_id, product_id, alert_type)`
-
----
-
-## 20. LLM Security and Guardrails
-
-- **Never** provide arbitrary SQL, arbitrary DB access, filesystem access or unrestricted internal APIs to the LLM.
-- **Every tool enforces authentication, tenant authorization, object-level authorization and schema validation independently of model output.** Limit tool permissions to the minimum necessary operation.
-- Introduce a **tool policy layer** between model selection and execution.
-- Classify tools as **read-only, reversible, sensitive/destructive**. Sensitive actions need stronger authorization and **explicit confirmation** where appropriate.
-- Validate tool arguments, enforce **allowlists**, and **validate tool results** before generation.
-- Protect against **prompt injection** and instruction conflicts; prevent cross-customer and cross-merchant data leakage.
-- **Never infer authorization from conversation text alone.**
-- **Do not allow the model to invent** price, stock, payment, settlement or order state. Backend tools are the source of truth for live facts.
-- Log tool calls/outcomes for audit and evaluation while **minimizing sensitive data retention**.
-- Provide **deterministic fallback** when the LLM or model provider is unavailable.
-
-```
-AI TOOL EXECUTION
-LLM proposal → Tool Policy → Authentication → Tenant/Object Authorization
-→ Argument Validation → Backend Tool → Authoritative Result
-→ Result Validation → LLM / Deterministic Response
+```mermaid
+flowchart LR
+    Write["Business change"] --> Tx["Database transaction"]
+    Tx --> Rows["Domain rows"]
+    Tx --> Outbox["outbox_events"]
+    Outbox --> Relay["Periodic relay"]
+    Relay --> Transport["Local event transport or HTTP adapter"]
+    Transport --> Consumers["Search, orders, analytics, recommendations, notifications and stock alerts"]
+    Consumers --> Receipts["Consumer receipts"]
+    Receipts --> Retry["Retry or quarantine failed work"]
 ```
 
----
+For order creation, the service writes order and payment events per seller inside the same database transaction as the business rows. A rollback removes both. The relay can publish after commit, so the buyer does not wait for every notification or report update.
 
-## 21. RAG Architecture
+Publication and consumption can be repeated. [Consumer receipts](apps/api/src/modules/events) identify work by event and consumer, support retries and quarantine repeatedly failing work. Operators can inspect and replay events or reset receipts through privileged endpoints. **At-least-once delivery** is the useful design model here. A crash between an external side effect and completion recording can still require reconciliation.
 
-```
-Question → classify: live transactional request vs knowledge request
+| Work started by the API                                              | Normal interval in the application wiring |
+| -------------------------------------------------------------------- | ----------------------------------------- |
+| Publish pending outbox events                                        | 10 seconds                                |
+| Process pending notifications                                        | 30 seconds                                |
+| Retry forwarding to the standalone notification service when enabled | 15 seconds                                |
+| Expire inventory reservations                                        | 60 seconds                                |
+| Check ML retraining policies                                         | 60 seconds                                |
+| Sweep price watches                                                  | 60 seconds                                |
 
-Knowledge request → approved documents → parse/chunk → metadata/effective dates
-                  → embedding/index → retrieval → reranking → source-aware generation
-Live commerce request → authorized backend tool → authoritative result
-Mixed request → policy-controlled document retrieval + live commerce tool → grounded response
-```
+These intervals describe how often the application checks for work. Delivery time also depends on the queue and any retries. [Application startup](apps/api/src/app.ts) also wires consumer retries. A non-production API using an external `.render.com` database host skips migrations and scheduled workers to avoid duplicating the deployed instance's work. Normal write requests still affect that shared database.
 
-- **Vector retrieval never becomes the authoritative source** for current price, inventory, payment, order status, settlement or other mutable transactional facts.
-- Version documents; track source identifiers and **effective dates**.
-- Protect documents and retrieval against **prompt injection**.
-- Measure **retrieval quality separately from generation quality**.
-- Store citations/source references where UX and governance require.
+### Notifications, stock and price alerts
 
----
+The [notification module](apps/api/src/modules/notifications) records delivery status, attempts and errors. It supports customer channel preferences, retry and dead-letter handling. Resend can deliver email when configured. The default in-memory email, SMS and push providers are useful for tests and do not prove delivery to a recipient.
 
-## 22. Security Architecture
+A [price watch](apps/api/src/modules/price-alerts) compares a previously seen price with the current eligible offer floor. A listing change or periodic sweep can trigger a price-drop message. A [back-in-stock subscription](apps/api/src/modules/customer) instead tracks interest in an unavailable product and responds to inventory events. These features use different triggers and can be managed independently.
 
-| Security domain      | Controls                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Authentication**   | Secure password hashing, secure sessions/tokens, refresh rotation, **MFA for privileged roles**, OTP where appropriate, session revocation. |
-| **Authorization**    | RBAC + **object-level authorization**, tenant context, seller/customer ownership checks, **deny-by-default**.                               |
-| **Tenant isolation** | Application-layer enforcement + database **RLS** defense in depth where appropriate.                                                        |
-| **API security**     | Validation, rate limits, timeouts, pagination/request-size limits, idempotency, standardized errors.                                        |
-| **Web security**     | CSP, XSS protections, secure cookies, CSRF where applicable, secure headers.                                                                |
-| **Database**         | Parameterized queries, least privilege, TLS, restricted network access, encrypted backups, controlled migrations.                           |
-| **Webhook**          | Signature verification, timestamp/replay protection, provider event ID deduplication, payload validation.                                   |
-| **Payment**          | Provider-hosted/tokenized payment where appropriate; minimize sensitive payment data storage.                                               |
-| **AI**               | Tool authorization, prompt-injection defenses, output validation, data minimization, tenant isolation.                                      |
-| **Secrets**          | Secret manager, rotation, short-lived credentials where possible; **no secrets in repo or logs**.                                           |
-| **Audit**            | Privileged actions, access decisions, configuration changes, payment/admin interventions, security events.                                  |
-| **Privacy**          | Consent, preferences, retention, access/deletion processes, purpose limitation as applicable.                                               |
+### Analytics
 
----
+The [analytics module](apps/api/src/modules/analytics) maintains facts for orders, payments, fulfillment, settlements, catalog activity and promotions, plus daily metrics. Reports expose sales, merchant and product performance, operations and promotion results. Rebuild operations refresh projections. Merchant reports are scoped to the seller, while platform reports provide cross-merchant oversight.
 
-## 23. Threat Model
+A dashboard aggregates activity already recorded. A prediction estimates a future quantity or class. A recommendation ranks eligible products. These three outputs have different inputs and evaluation criteria.
 
-Threats to cover:
+## Recommendations
 
-- Broken access control / **IDOR / BOLA**.
-- **Merchant-to-merchant data leakage**.
-- SQL injection and malicious input.
-- Credential stuffing, token theft and session abuse.
-- **Webhook spoofing, replay and duplicate delivery**.
-- **Inventory race conditions and overselling**.
-- Coupon, promotion, refund and settlement abuse.
-- Order/payment tampering and reconciliation errors.
-- Malicious file upload.
-- **Prompt injection, tool abuse and unauthorized AI actions**.
-- Sensitive information leakage through logs, prompts or analytics.
-- Denial-of-service and **AI-cost abuse**.
-- Third-party/provider and dependency/supply-chain vulnerabilities.
-- **Financial ledger inconsistency or duplicate settlement**.
+The [recommendation service](apps/api/src/modules/recommendations/internal/recommendation-service.ts) handles personalized, similar, trending and frequently bought together queries. The personalized path uses the authenticated customer and tenant. If history yields no candidates it tries trending products, then a catalog-based fallback. The homepage loads public catalog data for visitors and requests personalized results after authentication.
 
-Threat modelling maps **assets, trust boundaries, attack paths, mitigations and verification tests**. Security controls are accepted **only after automated/manual verification**, not merely because they appear in the architecture document.
+The default [ranker](apps/api/src/modules/recommendations/internal/recommendation-ranker.ts) uses a deterministic weighted score.
 
----
-
-## 24. Event-Driven Architecture
-
-**Event naming convention:** single versioned format, e.g. `commerce.order.created.v1`. **Producers own event contracts; consumers validate versions and must remain idempotent.**
-
-| Event                           | Typical consumers                                                       |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| `commerce.order.created.v1`     | Inventory, fulfillment, analytics, notification, seller-order workflows |
-| `commerce.payment.confirmed.v1` | Order confirmation, fulfillment, notification, analytics                |
-| `inventory.stock.updated.v1`    | Search indexing, alerts, analytics, recommendations                     |
-| `inventory.stock.low.v1`        | Merchant alerts, forecasting, replenishment workflows                   |
-| `catalog.listing.changed.v1`    | Search indexing, recommendation candidates, analytics                   |
-| `commerce.cart.item_added.v1`   | Analytics, eligible abandonment workflows                               |
-| `customer.product.viewed.v1`    | Analytics, recommendation candidates                                    |
-| `commerce.return.requested.v1`  | Returns workflow, seller operations, analytics                          |
-| `settlement.earning.created.v1` | Settlement, merchant analytics, finance                                 |
-| `whatsapp.message.received.v1`  | Conversation/AI channel                                                 |
-| `ml.prediction.created.v1`      | Analytics, dashboards, eligible business workflows                      |
-
-**Standard event envelope:** `event_id, event_type, event_version, occurred_at, producer, tenant_id, actor_id (where applicable), aggregate_type, aggregate_id, correlation_id, causation_id, schema_version, payload`.
-
-_(Original, legacy flat event names — superseded by the versioned convention above: SEARCH_PERFORMED, PRODUCT_VIEWED, CART_ITEM_ADDED, ORDER_CREATED, PAYMENT_CONFIRMED, INVENTORY_UPDATED, STOCK_LOW, PRODUCT_OUT_OF_STOCK, PRICE_CHANGED, WHATSAPP_MESSAGE_RECEIVED, MODEL_PREDICTION_CREATED. Search-performed, product-out-of-stock and price-changed events should be given proper versioned names following the same convention when defined.)_
-
----
-
-## 25. Event Reliability
-
-- **Transactional outbox** connects committed DB state to event publication.
-- **At-least-once delivery** is assumed; **exactly-once business effects** come from idempotent consumers and unique business references.
-- Retries use **exponential backoff and bounded attempts**.
-- **Dead-letter queues** capture poison messages with reason metadata.
-- **Event schema versioning** prevents silent contract breakage.
-- **Correlation and causation IDs** support distributed tracing and workflow reconstruction.
-- Monitor **consumer lag, retry counts, DLQ depth**.
-- **Replay** supported from durable event records where business semantics permit.
-- **Event consumers must not mutate source-of-truth facts without passing through the owning bounded context.**
-
----
-
-## 26. Caching and Performance
-
-- **Redis** for cache, rate limiting and selected ephemeral session state — **never** authoritative inventory/payment/order truth.
-- **Cache-aside** with explicit TTL, invalidation and stale-read policy.
-- Prevent **cache stampedes** with jitter/locking where justified.
-- **CDN/object storage** for media.
-- Measure hit ratio, stale-read tolerance, eviction behavior, dependency latency.
-- Use **query plans and measured workload evidence** before adding indexes or caches.
-- Define **performance budgets** for API, checkout, search and AI tools.
-- **Do not optimize by weakening correctness of transactional state.**
-
----
-
-## 27. Failure and Recovery Workflows
-
-| Failure                             | Expected behavior                                                                             |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| LLM unavailable                     | Fallback to deterministic search/order workflows or a safe unavailable response.              |
-| ML recommendation unavailable       | Popularity/category/content fallback.                                                         |
-| Search index stale                  | Use transactional backend for critical validation; communicate/handle stale discovery safely. |
-| Queue consumer failure              | Retry → DLQ → alert → operator/replay.                                                        |
-| Payment timeout                     | Persist attempt, reconcile by provider reference, **do not duplicate charge/order**.          |
-| Payment success but order uncertain | Enter reconciliation workflow; **do not create a second charge**.                             |
-| Inventory conflict                  | Atomic rejection/adjustment; **never confirm unavailable quantity**.                          |
-| External API slow                   | Timeout + circuit breaker + fallback.                                                         |
-| WhatsApp provider outage            | Queue eligible notifications/retries and expose delivery status.                              |
-| Bad model release                   | Evaluation gate + model version rollback.                                                     |
-| Database outage                     | Fail safely for writes; use HA/backup/restore strategy.                                       |
-| Settlement provider failure         | Preserve ledger state; retry payout **without duplicating financial entries**.                |
-
----
-
-## 28. Distributed-System Concepts
-
-- Timeouts and retries with **bounded retry budgets**.
-- **Circuit breakers and bulkheads** for external dependencies.
-- Rate limiting and **backpressure**.
-- **Idempotency and deduplication**.
-- **Transactional outbox**.
-- **Saga / compensating actions** for multi-step workflows.
-- **Eventual consistency only where explicitly accepted by the owning domain.**
-- Distributed tracing.
-- Graceful degradation.
-- **Reconciliation jobs** for financial, inventory and integration boundaries.
-
----
-
-## 29. ML and Deep Learning Strategy
-
-| Problem               | Baseline                               | Advanced                                                |
-| --------------------- | -------------------------------------- | ------------------------------------------------------- |
-| Demand forecast       | Moving average / exponential smoothing | Gradient boosting or neural time-series where justified |
-| Purchase propensity   | Logistic/tree model                    | Sequence/deep model where justified                     |
-| Recommendation        | Popularity / collaborative filtering   | Two-tower retrieval / neural ranking                    |
-| Product similarity    | Structured attributes/rules            | Transformer embeddings                                  |
-| Intent classification | Rules/classifier                       | Transformer/LLM                                         |
-| Catalog understanding | Structured metadata                    | Multimodal/vision embeddings if needed                  |
-
-**Baseline-first engineering:** a complex model is promoted **only** when offline and, where safe, online evaluation demonstrates **meaningful improvement against a simpler baseline**.
-
-**MLOps lifecycle:** dataset version → feature generation → training → evaluation → model registry → approval → deployment → monitoring → drift detection → retraining/rollback.
-
----
-
-## 30. AI/ML Evaluation
-
-| Component                 | Example metrics                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| Intent                    | Accuracy, precision, recall, F1                                                            |
-| Tool calling              | Valid-tool rate, argument correctness, **authorization rejection rate**, execution success |
-| Grounding                 | Supported-answer rate, source correctness, hallucination/error rate                        |
-| Recommendations           | CTR, add-to-cart, conversion, coverage, diversity                                          |
-| Forecasting               | MAE, RMSE, WAPE (or context-appropriate)                                                   |
-| Classification/prediction | Precision, recall, ROC-AUC/PR-AUC, calibration                                             |
-| Operations                | Latency, cost, error, escalation and fallback rate                                         |
-| ML operations             | Drift, data freshness, feature quality, model version health                               |
-
-- **Version** models, prompts, retrieval configuration and datasets.
-- Maintain an **evaluation suite before changing production AI behavior**.
-- **Human review** for ambiguous/high-impact cases.
-- Monitor feature/model drift and prediction quality over time.
-- **Do not compare models on a different population/time period without explicitly documenting the difference.**
-
----
-
-## 31. Observability and SRE
-
-| Signal             | Examples                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Metrics            | RPS, p95/p99 latency, error rate, DB latency, queue lag, cache hit rate, reservation conflicts, payment success rate     |
-| Logs               | Structured logs with `request_id, trace_id, correlation_id, tenant_id, actor_id, event_id`; **sensitive-data redaction** |
-| Traces             | API → module → database → queue → provider → AI tool                                                                     |
-| Business telemetry | Conversion, stockout, order success, payment reconciliation, seller fulfillment, recommendation outcomes                 |
-| AI telemetry       | Intent, tool success, grounding, latency, fallback, token/cost usage                                                     |
-| Alerts             | Availability, latency, error spikes, queue backlog, payment/reconciliation anomalies, security anomalies                 |
-
-- Define **SLIs/SLOs** for critical APIs, checkout, payment callbacks, search, notification delivery.
-- Health/readiness checks and **operational runbooks**.
-- **Backup restore drills.**
-- **Business-approved RTO/RPO targets must be defined before production launch — do not invent values without owner approval.**
-- Feature flags and controlled rollback.
-
----
-
-## 32. DevOps and CI/CD
-
-```
-Developer → Pull Request → lint/typecheck → unit tests → integration tests
-→ SAST → dependency scan → secret scan → container scan → build → staging
-→ smoke / E2E / DAST as applicable → approval → production
-→ monitor release health → rollback if required
+```text
+score = candidate base score
+      + 10
+      + 25 × category match
+      + 35 × min(co-purchase count / 10, 1)
+      + 20 × min(recent units sold / 50, 1)
+      + 10 × customer affinity
 ```
 
-- Containerized builds and **reproducible artifacts**.
-- Secrets outside source control.
-- **Versioned DB migrations.**
-- Infrastructure as code where appropriate.
-- Release traceability and rollback procedures.
-- **Production promotion is gated** by automated quality/security checks and explicit environment configuration validation.
+The constant eligibility contribution applies to candidates reaching the ranker. Category and affinity inputs are normalized scores. The caps prevent very large sales or co-purchase counts from dominating. The ranker rounds scores to four decimal places and breaks ties by product ID. The service decorates results with product and offer information, checks eligibility and includes explanations and fallback metadata.
 
----
+For example, a base score of 5, category match of 1, four co-purchases, 20 recent sales and affinity of 0.6 give **68**. The model registry described below is a separate path. This ranking calculation does not require a trained model.
 
-## 33. Testing Strategy
+## Predictive machine learning
 
-| Layer       | Examples                                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------------------------- |
-| Unit        | Pricing, tax abstraction, promotion rules, validation, state transitions, domain rules, inventory calculations |
-| Integration | PostgreSQL repositories, transactions, outbox, queues, payment adapters, search indexing                       |
-| API         | Authentication, authorization, tenant isolation, pagination, idempotency, standardized errors                  |
-| E2E         | Search → listing → cart → checkout → payment → customer order → seller order → fulfillment                     |
-| Concurrency | Simultaneous reservation/checkout, duplicate payment callbacks, duplicate webhook delivery                     |
-| Security    | IDOR/BOLA, injection, auth abuse, webhook replay, prompt injection, tenant leakage                             |
-| Performance | Load, stress, soak, queue backlog, dependency latency                                                          |
-| AI          | Intent, tool selection, authorization rejection, grounding, prompt injection, fallback                         |
-| ML          | Offline evaluation, drift, calibration, feature quality, rollback                                              |
-| Resilience  | Dependency failures, retries, circuit breakers, queue outages, DB failover and recovery                        |
+The [Node ML service](apps/api/src/modules/analytics-ml/internal/ml-service.ts) manages training jobs, versions, active models, policies and predictions. Python prepares features, trains estimators, evaluates them and serializes artifacts. The [feature definitions](ml/data/features.py) determine what each prediction actually means.
 
----
+| Model and entity                 | Main inputs                                                                                   | Target and default estimator                                                                   |
+| -------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `DEMAND_FORECASTING` · product   | Lagged sales, 7- and 14-period rolling statistics, price, day of week and weekend flag        | Sum of units over the next prediction horizon. Random forest regression, with Ridge available. |
+| `STOCKOUT_RISK` · SKU            | On-hand and reserved units, 7- and 14-day velocity, days of supply, runout rate and lead time | Whether available stock is at or below expected horizon demand. Random forest classification.  |
+| `PURCHASE_PROPENSITY` · customer | Recency, 30- and 90-day frequency, lifetime orders, spending and average order value          | A thresholded activity score derived from customer behavior. Random forest classification.     |
+| `ANOMALY_DETECTION` · order      | Log order amount, line count, total units, average unit value, hour and night indicator       | A heuristic flag for unusual order size, quantity or timing. Random forest classification.     |
 
-## 34. System Design Trade-offs
+All three classifiers also support logistic regression. The training service defaults to a 7-day horizon except for propensity, which defaults to 14 days. The classification targets are engineered labels. An anomaly flag identifies an order for review. Confirming fraud requires independent evidence.
 
-| Decision                                 | Trade-off to document                                                                                  |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Modular monolith vs microservices        | Simplicity/operability vs independent scaling/deployment. **Initial default: modular monolith.**       |
-| PostgreSQL vs additional datastore       | Strong transactional model vs specialized access patterns                                              |
-| Redis                                    | Latency and scale vs consistency/staleness complexity                                                  |
-| Search engine                            | Relevance/scale vs operational complexity; **derived read model only**                                 |
-| Real-time vs batch ML                    | Freshness vs cost/complexity                                                                           |
-| RAG vs fine-tuning                       | Knowledge freshness vs training/maintenance cost                                                       |
-| LLM provider/model                       | Quality vs latency, cost, privacy, provider dependency                                                 |
-| Deep model vs baseline                   | Complexity vs measured improvement                                                                     |
-| Strong vs eventual consistency           | Correctness vs availability/throughput, per explicit domain                                            |
-| Build vs managed service                 | Control vs engineering/operational effort                                                              |
-| Manual vs automated payment verification | Operational simplicity vs assurance/scale; **manual is transitional**                                  |
-| Ledger vs mutable balance                | Auditability/reconciliation vs simplicity; **immutable ledger is authoritative for financial history** |
+### Training, evaluation and serving
 
-Architecture decisions are recorded as **ADRs**: context, options, decision, consequences, rejected alternatives, rollback/exit criteria.
+1. A permitted caller submits `POST /ml/train`. The API returns HTTP 202 with a job reference. A background worker claims pending jobs. The service checks for already active work and has stale-job recovery logic.
+2. The service obtains demand, inventory velocity, customer activity or order signals and passes records and configuration to [train.py](ml/train.py) through the [Python runner](apps/api/src/modules/analytics-ml/internal/python-runner.ts).
+3. The pipeline records the dataset source, derives feature vectors and targets, and splits data for training, validation and testing. The demand estimator preserves input order. Classifiers use seeded splits with stratification where supported.
+4. Regression reports mean absolute error (MAE), root mean squared error (RMSE) and R². Classification reports accuracy, precision, recall, F1 and ROC AUC where applicable. The default acceptance rules are test RMSE at most 100 for demand and test accuracy at least 0.50 for classifiers. These thresholds are configurable. Report measured results from a specific run separately.
+5. The Python process writes a Joblib artifact. PostgreSQL stores model metadata, source, metrics, version and artifact path. An approved version replaces the active version for its tenant and type. The service then attempts initial prediction generation. A model can be approved even when that later step fails.
+6. Predictions are stored by entity for subsequent reads. Policy evaluation can trigger retraining. The API also exposes manual retraining, job inspection and rollback.
 
----
+### How to interpret the results
 
-## 35. Technology Stack and Responsibility
+[Bootstrap generation](ml/data/bootstrap.py) runs when the raw input has fewer than **20 demand records** or **10 records for any classifier**. In that case the trainer substitutes generated samples and marks the source `BOOTSTRAP`. Otherwise the source is `REAL`. Feature extraction can still fail if fewer than five usable examples remain.
 
-| Technology                      | Role                                                                    |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| **React.js**                    | Customer, merchant and admin web interfaces                             |
-| **Node.js**                     | Backend APIs, bounded-context application/domain logic, integrations    |
-| **PostgreSQL**                  | Transactional source of truth; durable domain/audit records             |
-| **Redis**                       | Cache, rate limiting, selected ephemeral session state                  |
-| **Queue/Event Bus**             | Async event processing, workers, integration decoupling                 |
-| **Search Engine (as needed)**   | High-scale/faceted/semantic discovery — derived read model              |
-| **Object Storage/CDN**          | Product/media assets and distribution                                   |
-| **LLM**                         | NL understanding and response generation behind policy/tool boundaries  |
-| **Embeddings/vector retrieval** | Semantic similarity and RAG **only**                                    |
-| **ML/DL stack**                 | Forecasting, ranking, prediction, anomaly detection with MLOps controls |
-| **Docker/CI-CD**                | Reproducible builds, deployment, release controls                       |
-| **Observability stack**         | Metrics, logs, traces, alerts, business telemetry                       |
+For a report, record the tenant scope, model version, data source, sample count, horizon, metric split and comparison baseline. A high score on generated data or a rule-derived target measures agreement with that dataset. It cannot establish accuracy on future purchases, real stockouts or verified fraud. The demand feature builder also needs sufficient history per product. A large total catalog alone provides no sales history.
 
----
+## Assistant and WhatsApp
 
-## 36. Why This Architecture Is Production-Oriented
+The [AI orchestrator](apps/api/src/modules/ai/internal/ai-orchestrator.ts) connects conversations, retrieval, tools and audit records. The [tool registry](apps/api/src/modules/ai/internal/tool-registry.ts) defines input schemas, permission requirements and execution handlers. Tools cover product search, categories, offers, inventory, recommendations, demand and stockout signals, orders, payments, shipments, cart changes, checkout and return-policy information. Mutating tools invoke the corresponding commerce services.
 
-- Business-critical facts remain in authoritative transactional systems.
-- Asynchronous workloads do not block core checkout unnecessarily.
-- AI is replaceable and cannot own business truth.
-- Search and analytics evolve independently as derived systems.
-- ML models are versioned and evaluated rather than treated as opaque logic.
-- Marketplace financial flows have explicit seller-order and settlement boundaries.
-- Failures have explicit fallback, reconciliation or compensation behavior.
-- Security is enforced at authentication, authorization, tenant, tool and data boundaries.
-- Observability covers technical **and** business health.
-- The architecture can start as a modular monolith and evolve where justified.
+The [retrieval service](apps/api/src/modules/ai/internal/rag-service.ts) implements the retrieval step of retrieval-augmented generation (RAG). It versions documents, splits text into overlapping chunks, embeds them and retrieves relevant chunks for a query. The default wiring uses a **mock language model, mock embeddings and an in-memory vector store**. SQL can retain conversations, documents and audits while the in-memory index is lost on restart. This is an implemented retrieval and tool workflow with simulated model providers.
 
----
+The [WhatsApp adapter](apps/api/src/modules/ai/internal/whatsapp-adapter.ts) handles webhook verification, inbound message processing, duplicate checks, phone linking and verification codes. Linked identities determine the shopper context. The integration has a Meta Cloud API provider and a mock provider. A real messaging demonstration requires Meta credentials, a verified webhook and a reachable service.
 
-## 37. Implementation Roadmap
+## Authentication and isolation
 
-| Phase                                        | Scope                                                                                                              | Exit condition                                                       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| **1 — Architecture & Repository Foundation** | Monorepo/module conventions, environments, CI, coding standards, ADR process, base observability and configuration | Build/test pipeline works; module dependency rules enforced          |
-| **2 — Identity & Merchant**                  | Authentication, sessions, RBAC, tenant context, merchant onboarding and verification                               | Authorization/tenant tests pass                                      |
-| **3 — Catalog & Listings**                   | Categories, products, variants, canonical identity, merchant listings, media, publication                          | Catalog/listing invariants enforced                                  |
-| **4 — Inventory**                            | Locations, balances, ledger, reservations, concurrency, reconciliation                                             | Concurrent reservation tests cannot oversell                         |
-| **5 — Cart & Checkout**                      | Cart, checkout session, pricing/promotion/tax/shipping abstraction, idempotency                                    | Checkout state machine and failure compensation pass                 |
-| **6 — Orders & Payments**                    | Customer/seller orders, payment intents/attempts/transactions, webhooks, refunds, reconciliation                   | Payment/order reconciliation is idempotent                           |
-| **7 — Fulfillment & Returns**                | Shipments, tracking, delivery, return workflow, refund linkage                                                     | Partial seller fulfillment/returns work                              |
-| **8 — Marketplace Finance**                  | Commission, seller earnings, financial ledger, settlement eligibility, payouts                                     | Settlement is auditable and idempotent                               |
-| **9 — Search**                               | Indexing, filters, autocomplete, relevance, derived read model                                                     | Search rebuild/replay works                                          |
-| **10 — Events & Notifications**              | Outbox, event bus, workers, DLQ, replay, notification module and templates                                         | Event reliability/observability tests pass                           |
-| **11 — Analytics**                           | Facts, dimensions, ingestion, quality checks, dashboards                                                           | Data freshness/quality monitored                                     |
-| **12 — Recommendations**                     | Candidate generation, eligibility, ranking, feedback, evaluation                                                   | Baseline measurable and reproducible                                 |
-| **13 — Predictive ML**                       | Forecasting, stockout, propensity, anomaly detection, MLOps                                                        | Models versioned/evaluated/rollback-capable                          |
-| **14 — WhatsApp AI**                         | Verified webhook, conversation gateway, policy, tools, LLM, RAG, guardrails                                        | AI cannot bypass authorization; live facts grounded                  |
-| **15 — Security & Production Hardening**     | Threat model, security tests, load/resilience tests, observability, backup/restore, DR                             | Release gates and recovery drills pass                               |
-| **16 — Advanced Intelligence**               | Semantic search, advanced ranking, deep learning, model monitoring where justified                                 | Advanced capability demonstrates measurable benefit                  |
-| **17 — Controlled Service Extraction**       | Extract only modules with proven scaling/ownership/deployment need                                                 | ADR, contract tests, observability and rollback exist per extraction |
+### How a session works
 
-_(Original 14-phase roadmap, superseded: 1 Foundation; 2 Identity & Merchant; 3 Catalog; 4 Inventory; 5 Commerce (cart, checkout, payments, orders, returns); 6 Search; 7 Events; 8 Analytics; 9 Recommendations; 10 Predictive ML; 11 WhatsApp AI; 12 Security hardening; 13 Production hardening; 14 Advanced intelligence. The corrected roadmap splits Commerce into Cart/Checkout, Orders/Payments, Fulfillment/Returns, and Marketplace Finance, and adds Controlled Service Extraction.)_
+1. The header offers **User** and **Merchant** in a small menu. The two destinations are `/user-sign-in` and `/merchant-sign-in`. Administrators enter through `/admin`. The URL selects a sign-in experience. The server makes the authorization decision.
+2. Public registration takes an email, password, tenant name and either `CUSTOMER` or `MERCHANT`. The [identity service](apps/api/src/modules/identity/internal/identity-service.ts) hashes the password with scrypt, creates the tenant and membership and requires email verification before issuing a login session. Verification links last 24 hours. Password reset links last one hour.
+3. Login checks the password, verification state and requested role. Accounts with two-factor authentication enabled have an additional challenge. The application supports authenticator setup with a QR code, time-based one-time codes and recovery codes.
+4. The [web client](apps/web/src/api/client.ts) keeps the access token in memory and sends it as a bearer token. The [auth routes](apps/api/src/http/identity-routes.ts) set a refresh cookie with `HttpOnly`, `SameSite=Strict`, path `/api/auth` and `Secure` in production. The server stores refresh token hashes and rotates tokens on refresh. Reuse detection can revoke a token family. Logout uses the cookie to revoke the session.
+5. When the page reloads, [AuthContext](apps/web/src/features/auth/AuthContext.tsx) attempts session restoration. A guest can receive HTTP 204 from `POST /api/auth/refresh?optional=true`. A protected request that receives a 401 can trigger a shared refresh attempt and a retry.
 
----
+### Who can access which records?
 
-## 38. Proposed Project Deliverables
+The API resolves the current user, tenant and active membership, applies role permissions and checks ownership in domain operations. A merchant with permission to adjust inventory still needs to own the relevant offer. A customer order ID alone does not grant access to that order. The [merchant isolation tests](apps/api/test/merchant-flow-isolation.test.ts) and [refresh rotation tests](apps/api/test/token-rotation.test.ts) illustrate these boundaries.
 
-- PRD and business requirements.
-- Complete SRS.
-- **Bounded-context and module dependency specification.**
-- End-to-end workflow diagrams **and state machines**.
-- ER diagram and database design.
-- UML use-case, activity, sequence, class, component and deployment diagrams.
-- C4 architecture diagrams.
-- API/OpenAPI specification **and error/idempotency conventions**.
-- Event contracts and event-flow documentation.
-- Security architecture, **tenant-isolation model** and threat model.
-- **Payment, fulfillment, return/refund and marketplace settlement specifications.**
-- AI/LLM tool authorization and RAG specification.
-- ML experiment/evaluation and **MLOps** report.
-- Test strategy and reports.
-- Deployment and CI/CD architecture.
-- Observability/SLO documentation.
-- Disaster recovery and operational runbooks.
-- **ADR set for major architectural decisions.**
+## Run locally
 
----
+### 1. Install the workspace
 
-## 39. Definition of Done
+Use Node.js 22 and npm 10 or later for a setup close to CI. The root package declares Node.js 20 or later. Install PostgreSQL and its client tools. Python is needed for model training, local prediction and Python tests.
 
-- Core business workflows have **documented state machines**.
-- Bounded contexts have **explicit ownership and prohibited direct dependencies**.
-- **Database constraints prevent invalid core states.**
-- **Concurrent checkout cannot oversell** tested inventory.
-- **Retries cannot create duplicate orders, payments, payouts or refunds.**
-- External **webhooks are verified, durable and idempotent.**
-- Customer orders can **split into seller orders** with independent fulfillment and financial attribution.
-- **Seller earnings and settlement are traceable to immutable financial records.**
-- **AI cannot execute arbitrary database operations.**
-- **Live AI commerce answers are grounded in authorized tool results.**
-- Events have **versioned schemas, quality checks and replay strategy.**
-- Security threats have **mitigations and automated/manual tests.**
-- Logs, metrics and traces provide operational visibility **with sensitive-data redaction.**
-- **Backups have been restored successfully in a test.**
-- Production deployment supports **safe rollback.**
-- **Payment and inventory reconciliation procedures have been tested.**
-- Major architecture decisions documented as **ADRs.**
-- **Open production decisions are explicitly recorded rather than silently assumed.**
-- _(Original also required: recommendations and predictions have measurable evaluation.)_
-
----
-
-## 40. Final Project Workflow — Manager View
-
-**MERCHANT SIDE**
-
-```
-Merchant → Registration/Verification → Store
-→ Canonical Product/SKU → Merchant Listing
-→ Price/Offer → Inventory Location/Balance → Publish
-→ Customer Order → Seller Order → Fulfillment
-→ Shipment → Delivery → Returns/Adjustments
-→ Earnings → Settlement → Analytics/Predictions
+```sh
+git clone https://github.com/abhinav-badhe/AI_Driven_Multi_Vendor_Platform.git
+cd AI_Driven_Multi_Vendor_Platform
+npm ci
+createdb -U postgres commerce_local
 ```
 
-**CUSTOMER SIDE**
+If you already have a checkout, start at `npm ci`. You can also create the empty database in pgAdmin 4. **PostgreSQL holds the data.** Render hosts a PostgreSQL server, and pgAdmin is an optional client for inspecting either that server or your own local server.
 
-```
-Customer → Login → Search/Browse → Filters/Ranking
-→ Product/Variant → Compare Vendors → Cart
-→ Checkout Session → Price/Tax/Shipping/Promotion Validation
-→ Inventory Reservation → Payment Intent
-→ Verified Payment → Customer Order
-→ Seller Order(s) → Fulfillment → Review/Return/Refund
-```
+### 2. Point the API at a dedicated development database
 
-**INTELLIGENCE SIDE**
+Generate a signing secret locally.
 
-```
-Customer/Merchant Events → Transactional Outbox
-→ Event Bus → Analytics
-→ Recommendations / Forecasting / Propensity / Anomaly Detection
-→ Business Rules → Personalization / Alerts / Merchant Insights
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-**WHATSAPP AI SIDE**
+Create `apps/api/.env` for the workspace command below. If the file already exists, review its connection settings first. Replace the two uppercase placeholders with the URL-encoded database password and the generated secret.
 
-```
-WhatsApp → Verified Webhook → Tenant Resolution
-→ Conversation/Intent → Policy
-→ LLM Tool Proposal → Authorization → Authorized Backend Tool
-→ Live Product/Inventory/Order Data
-→ Result Validation → Grounded Response
-→ Outcome Event → Analytics/ML Feedback
-```
-
-**SECURITY/PLATFORM SIDE**
-
-```
-Every layer → Authentication → Authorization → Tenant Isolation
-→ Validation → Rate Limiting → Audit → Encryption/Secrets
-→ Monitoring → Failure Recovery → Backup/DR
-→ Continuous Security Testing
+```dotenv
+NODE_ENV=development
+HOST=127.0.0.1
+PORT=4000
+DATABASE_URL=postgresql://postgres:YOUR_URL_ENCODED_PASSWORD@localhost:5432/commerce_local
+ACCESS_TOKEN_SECRET=YOUR_GENERATED_SECRET
+FRONTEND_URL=http://localhost:3000
+PAYMENT_PROVIDER=mock
+CARRIER_PROVIDER=mock
+WHATSAPP_PROVIDER=mock
 ```
 
----
+The [config loader](apps/api/src/config/index.ts) reads the API working directory's `.env`. Existing process variables take precedence. A valid `DATABASE_URL` supplies the values for `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER` and `DATABASE_PASSWORD`. You can supply those five fields separately if you omit the URL.
 
-## 41. Expected Business and Technical Outcomes
+> **Check the target before starting.** A local process pointed at the same Render database as the deployed API sees and changes the same rows. Skipping migrations and workers does not make that connection read-only. Use a separate database for tests, sample orders, imports and rehearsals. Keep credentials out of source control, screenshots and reports.
 
-- Customers: richer product discovery, **transparent merchant comparison**, conversational assistance.
-- Merchants: operational visibility, **seller-order controls, settlement visibility**, predictive inventory insights.
-- Administrators: governance, security, platform analytics.
-- Organization: **reusable APIs and versioned event contracts** for future integrations.
-- Foundation for additional channels, vendors and AI capabilities.
-- **Core commerce remains correct and testable even when search, AI, analytics, ML or third-party providers fail.**
-- _(Original: the implementation demonstrates practical application of database engineering, system design, cybersecurity, analytics, ML/DL, LLM engineering and product design.)_
+### 3. Start the API and storefront
 
----
+Run these commands from the repository root in separate terminals.
 
-## 42. Scope Governance
+```sh
+npm run dev --workspace apps/api
+```
 
-Features are implemented in layers. **The core commerce system must become correct, observable and testable before advanced AI is introduced.** Advanced components are added only after underlying data, event contracts and security boundaries are stable.
+```sh
+npm run dev --workspace apps/web
+```
 
-| Priority                  | Scope                                                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Must-have foundation**  | Identity, merchant, catalog, listings, inventory, cart, checkout, orders, payments, fulfillment, returns, security, tenant isolation |
-| **Marketplace core**      | Seller-order splitting, commissions, ledger, settlement, payouts                                                                     |
-| **Core intelligence**     | Events, analytics, search, recommendations, merchant dashboards                                                                      |
-| **Advanced intelligence** | Forecasting, propensity, anomaly detection, semantic search                                                                          |
-| **Conversational AI**     | WhatsApp, LLM tools, RAG, guardrails, AI evaluation                                                                                  |
-| **Production hardening**  | Observability, resilience, load testing, DR, security testing, backup/restore, release controls                                      |
-| **Future expansion**      | Advanced deep learning, multimodal catalog, additional channels — only after measurable business/technical justification             |
+Open [the local storefront](http://localhost:3000/). The [Vite proxy](apps/web/vite.config.ts) forwards `/api/*` to `http://localhost:4000` and removes the prefix. To change the target, set `VITE_API_URL=http://127.0.0.1:4000` in `apps/web/.env` and restart Vite. This is also useful if localhost resolves to IPv6 while the API listens on IPv4.
 
----
+| Check                                                           | Expected observation                                                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [API liveness](http://127.0.0.1:4000/live)                      | The Fastify process responds.                                                                                      |
+| [API health](http://127.0.0.1:4000/health)                      | Reports application information. The database configuration indicator alone does not establish a successful query. |
+| [Categories through Vite](http://localhost:3000/api/categories) | Exercises the proxy and a catalog read. An empty result is possible on first start.                                |
+| [Search](http://localhost:3000/api/search?pageSize=12)          | Returns the current search projection, which may initially have no offers.                                         |
 
-## 43. Conclusion
+### 4. Understand the first run
 
-This is an **integrated commerce and intelligence platform**, not a conventional e-commerce app. It separates transactional truth, asynchronous events, analytics, predictive intelligence and conversational AI with explicit secure interfaces between them.
+- **Database** — Normal local startup applies the main SQL migrations. There is no automatic demo catalog or default administrator login. A new database will look different from a populated deployment.
+- **Accounts** — Configure email delivery before testing a real verification or password-reset link. The in-memory email implementation does not deliver to an inbox. Public registration cannot create a platform administrator. A trusted operator must provision a verified, active administrator with an active `ADMINISTRATOR` membership in a `PLATFORM` tenant.
+- **First purchase** — Register and verify a merchant, submit the merchant profile and have an administrator approve it. Create a category, product and SKU, then publish a merchant listing with a price and stock. Allow search to update or rebuild its projection. Use a verified customer with a delivery address to place an order. Repeat with a second merchant to demonstrate order splitting.
+- **Inspect the database** — In pgAdmin, connect to the intended server, select the database and open **Schemas → public → Tables**. These read-only queries identify the connection and check how much catalog and order data exists.
 
-The corrected architecture adds the boundaries needed for a real multi-vendor system: explicit **bounded contexts, modular-monolith ownership, multi-seller order splitting, inventory and payment state machines, seller settlement, versioned event contracts, tenant isolation, search-as-derived-read-model, AI tool authorization, analytics/ML governance, and operational reconciliation.**
+```sql
+SELECT current_database(), current_user, inet_server_addr(), inet_server_port();
 
-> The objective is **not** to use the maximum number of technologies; it is to use each architectural capability **where it solves a real system problem** while preserving **correctness, auditability, security and operability**.
+SELECT
+  (SELECT count(*) FROM products) AS products,
+  (SELECT count(*) FROM merchant_listings) AS offers,
+  (SELECT count(*) FROM customer_orders) AS customer_orders,
+  (SELECT count(*) FROM seller_orders) AS seller_orders;
+```
 
-This document is the **synchronized architecture baseline**. DDL, OpenAPI contracts, event schemas, repo structure, environment configuration, deployment manifests and phase-specific implementation prompts must be generated from it and **must not contradict it**.
+## Optional services and integrations
 
----
+### Python training and inference
 
-## 44. Architectural Invariants & Open Production Decisions
+From the project root, create a virtual environment with Python 3.12 and activate it in the terminal that starts the API.
 
-### 44.1 Architectural invariants (non-negotiable)
+```sh
+python -m venv .venv
+```
 
-1. PostgreSQL owns transactional commerce facts.
-2. Inventory truth → Inventory context; payment truth → Payment context; financial settlement truth → Settlement/Ledger context.
-3. **Canonical Product ≠ Merchant Listing.**
-4. **Customer Order may contain multiple Seller Orders.**
-5. Search, Redis, analytics stores, vector stores and ML predictions are **derived systems**.
-6. All external callbacks/webhooks are **authenticated, verified and idempotent**.
-7. All tenant-scoped access carries **verified tenant context**.
-8. AI **never** receives arbitrary SQL or unrestricted backend access.
-9. AI tools **enforce authorization independently of the model**.
-10. Sensitive AI actions require explicit policy and confirmation where applicable.
-11. Every domain event has a **versioned envelope and stable event ID**.
-12. Consumers assume **at-least-once delivery** and implement idempotency.
-13. Financial and inventory history is **append-oriented and auditable**.
-14. **State transitions are validated by the owning domain**, not by clients or LLMs.
-15. Service extraction requires an **ADR** and must preserve API/event/observability contracts.
+Use `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux. Then install the pipeline, service and test dependencies.
 
-### 44.2 Open production decisions (do NOT guess — require owner approval)
+```sh
+python -m pip install -r ml/requirements.txt -r apps/ml-service/requirements.txt pytest httpx
+```
 
-- Business-approved **RTO/RPO** targets.
-- Final **payment provider(s)** and provider-specific production configuration.
-- Final **tax jurisdiction/rules** and compliance configuration.
-- Production **infrastructure sizing, regions and availability topology**.
-- Exact **queue/event-bus product** selection.
-- Exact **search-engine product** selection (after measured workload requirements).
-- Exact **LLM/embedding providers** (subject to privacy, cost, latency requirements).
-- **Commercial settlement timing and seller payout policy.**
-- **Retention periods and jurisdiction-specific privacy obligations.**
+The runner invokes `python` by default. Set `PYTHON_PATH` to the environment's interpreter if needed. Training and prediction can both run as subprocesses. To use the HTTP prediction adapter, start a separate process from the repository root.
 
-> These are controlled project decisions, not architectural gaps to be silently guessed by an implementation agent. Once approved, record them as configuration/ADR decisions and reflect them consistently across API, database, infrastructure, testing and operational documents.
+```sh
+python -m uvicorn app.main:app --app-dir apps/ml-service --host 127.0.0.1 --port 8000
+```
 
----
+Set `ML_EXECUTION_MODE=http`, `ML_SERVICE_URL=http://127.0.0.1:8000` and optionally `ML_SERVICE_TIMEOUT_MS=30000` in the API environment. The service provides `GET /health`, `GET /ready` and `POST /v1/predict`. Training still runs on the API side. The inference process needs access to the same trusted artifacts. Check `ML_ARTIFACT_ROOT` when the processes use different working directories. A database backup by itself cannot restore serialized models.
 
-## Appendix A – WhatsApp Reference Implementation Details (from Original Proposal)
+### Standalone notifications
 
-The original proposal grounded §19 in a **production-tested reference implementation** (Node.js + Express, MongoDB, Meta's WhatsApp Business Platform). Treat this appendix as **platform knowledge and operational behavior** the build must handle. **Do NOT adopt MongoDB, boolean-only inventory, a separate chat order store, or self-reported payment as truth** — see Appendix B.
+The default path processes notifications within the API. To exercise the separate service, use a dedicated PostgreSQL database.
 
-### A.1 The six cooperating parts of a WhatsApp commerce integration
+1. Apply `0001_notifications_service_schema.sql` and then `0002_consumer_receipt_fencing.sql` from the [notification migrations](apps/notifications-service/src/infra/database/migrations). Its [server entry point](apps/notifications-service/src/server.ts) does not run migrations on startup.
+2. Set process variables for the service. Use `START_NOTIFICATIONS_SERVICE=true`, `PORT=4005`, its own `DATABASE_URL`, a `JWT_SECRET` matching the API access-token secret and a separate strong `INTERNAL_SERVICE_KEY`. Set email credentials in that process for delivery.
+3. Run `npm run dev --workspace apps/notifications-service`. Check `/health` and `/ready` on port 4005.
+4. In the main API set `NOTIFICATION_CLIENT_MODE=http`, `NOTIFICATION_SERVICE_URL=http://localhost:4005` and `NOTIFICATION_SERVICE_KEY` matching the internal key. Restart the API. Internal routes support event ingestion, notification requests, transactional email and delivery processing.
 
-1. **WABA + phone number:** Meta issues a `phone_number_id` per business number; every outbound message is sent to `POST /{phone_number_id}/messages`.
-2. **Webhook:** one endpoint receives every incoming text, button tap, list selection and delivery-status update. The number **must be subscribed** to this webhook, or replies are sent into a void and never returned.
-3. **Catalog:** categories, subcategories, products held in the database. **The chat is a window into the catalog, not the catalog itself.**
-4. **Flow engine:** a **per-organization graph of nodes** (message, buttons, list, product picker, portion picker, cart, checkout) connected by transitions, woken by trigger keywords such as `MENU` or `SHOP`, with session state tracking each phone number's position in the graph.
-5. **Order record:** at checkout completion the cart's contents **freeze into an order document** (items, prices, address, totals, payment status). The chat keeps moving; the order is a fixed snapshot — important when prices change mid-conversation.
-6. **Merchant dashboard:** human interface for confirming payments, advancing order status, toggling product availability and reading the inbox — the chat is only half of the product.
+### Provider settings
 
-### A.2 Meta platform constraints (treat as functional requirements)
+| Capability | Configuration                                             | What to verify                                                                                                                                                                                                        |
+| ---------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redis      | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_TLS` | The default target is `127.0.0.1:6379`. Check connectivity when testing shared caching and limits.                                                                                                                    |
+| Email      | `RESEND_API_KEY`, `EMAIL_FROM`, `FRONTEND_URL`            | Use an authorized sender and point links to the correct web origin.                                                                                                                                                   |
+| Payments   | `PAYMENT_PROVIDER=stripe` or `razorpay`                   | Stripe uses `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Razorpay uses `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. Check callback routing and signatures in the provider environment. |
+| Shipping   | `CARRIER_PROVIDER=shippo`                                 | Set `SHIPPO_API_KEY` and `SHIPPO_WEBHOOK_SECRET` for the carrier adapter.                                                                                                                                             |
+| WhatsApp   | `WHATSAPP_PROVIDER=meta`                                  | Configure `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`. The callback uses `GET` and `POST /ai/whatsapp/webhook`.                                    |
+| Web maps   | `VITE_GOOGLE_MAPS_API_KEY`                                | Frontend environment values are visible to browsers. Keep server credentials out of `VITE_*` variables.                                                                                                               |
 
-- **Interactive buttons:** max **3 per message**, **20 characters** per title → portion/quantity choices capped at three, with paging or "more options" for the rest.
-- **Interactive lists:** max **10 rows per section**, **24 characters** per row title, **72** per description, **20** for the button label → truncate long names; **paginate large catalogs**.
-- Lists render as **body text plus a single button**; the customer must tap it to see rows. A **text fallback** (numbered list answered by typing) must always exist for rejected or un-tapped interactive payloads.
-- **24-hour customer-care window:** free-form messages are only permitted within 24 hours of the customer's last message. Anything later (order updates, abandoned-cart nudges) **requires a pre-approved message template**; design and submit template copy well ahead of go-live.
-- **Stable identifiers:** the webhook returns the **id** tapped, not its label. Build ids from durable keys (category id, preset index, named constants), **never from merchant-editable display labels**.
-- **Product images** must be **public HTTPS URLs Meta's servers can fetch**; expiring signed URLs, localhost addresses and network-restricted hosts **fail silently** and must fall back to a text-only caption.
+These settings describe available adapters. They do not establish which providers are active in a particular deployment. The mock modes can exercise the application flow without moving funds, booking a real shipment or sending a WhatsApp message.
 
-### A.3 Conversational catalog data model (reference)
+## API guide
 
-- Chat catalog is a **shallow tree**: category → subcategory → product → portion. Rule of thumb: **no single list should present more than ~8 rows**, even though 10 is allowed.
-- **Categories** carry: stable id, display name, display order, `is_active` (soft delete — hides from chat immediately without breaking historical orders), recursive subcategories.
-- **Products** carry pricing logic, not a flat price:
-  - Price stored **per unit** (e.g. per kg); named portions (500g, 1kg, 5kg) are **multipliers**; displayed portion price is **computed at send time, never stored** — one price edit updates every portion.
-  - `category_path` array (full leaf path, not just leaf id) disambiguates products when two branches share a leaf name.
-  - `allow_custom_quantity` flag + `portion_presets` (**capped at three** per the button limit) drive quantity selection; products without presets fall back to generic quantity buttons rather than failing.
-  - `is_available` boolean was the entire inventory signal in the reference build (see A.7 and Appendix B).
-- _Corrected-baseline mapping:_ portion/variant choices must map to real SKU/listing identifiers, and price/stock come from live authorized backend tools.
+The main API listens on port 4000 by default. The paths in this table are relative to the Fastify server. Add `/api` when calling through the web origin. Send JSON bodies with `Content-Type: application/json` and use `Authorization: Bearer <access-token>` for protected operations. The browser proxy keeps cookie requests under the correct path.
 
-### A.4 Conversation flow — five node types, in order
+### Representative endpoints
 
-1. **Browse:** shows category list, drills into subcategories, or at a leaf category shows available products. Matching is **case-insensitive** and accepts **either the tapped id or a typed name** (list taps return ids; typed replies return names).
-2. **Product:** filters available products by the selected category path, **paginates**, sends as a list; **empty result is a plain message** ("No products currently available") with a next step ("Reply MENU to browse") — not a dead end.
-3. **Portion:** sends the product **photo and description first**, then a **second message** with up to three portion buttons and computed prices (two sends read better on a phone than one crowded message).
-4. **Cart:** held in **session state** (ephemeral) rather than its own collection in the reference build. Renders a text preview (line items, subtotal) with **Add more items, Checkout, Remove item** actions via stable button ids. _(In the corrected baseline, cart/checkout use the core Cart & Checkout bounded context.)_
-5. **Checkout** (most stateful), in order:
-   1. Reload an existing in-progress order if one exists.
-   2. Collect and validate a **serviceable pincode before collecting the address** (no point gathering an address the store cannot serve).
-   3. Calculate subtotal, delivery fee and any promotional offer.
-   4. Persist the order.
-   5. Generate the payment link.
-   6. Send the order summary with a **"Pay via UPI"** action, followed by **"I have paid / Cancel order / View summary"**.
+| Area                     | Reads (`GET`)                                                                                                                                           | Actions (`POST` unless marked)                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity                 | `/auth/me`, `/auth/2fa/status`, `/admin/users`, `/admin/audit-log`                                                                                      | `/auth/register`, `/auth/verify-email`, `/auth/login`, `/auth/2fa/verify-login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password` |
+| Discovery                | `/products`, `/products/:id/skus`, `/skus/:skuId/listings`, `/categories`, `/banners`, `/search`                                                        | `/search/rebuild`                                                                                                                                                 |
+| Merchant and inventory   | `/merchants/me`, `/listings/me`, `/inventory/availability/:listingId`, `/merchant/reviews`                                                              | `/merchants/onboard`, `/merchants/me/submit`, `/merchants/:tenantId/approve`, `/listings`, `/inventory/:id/increase-stock`                                        |
+| Shopping                 | `/cart`, `/customer/addresses`, `/customer/wishlist`, `/customer/back-in-stock`, `/price-alerts/mine`                                                   | `/cart/items`, `/checkout/sessions`, `/checkout/sessions/:id/reserve`                                                                                             |
+| Payments                 | `/payments/intents/:id`                                                                                                                                 | `/payments/intents`, `/payments/intents/:id/attempts`, `/payments/intents/:id/refund`, `/payments/webhooks/:provider`                                             |
+| Orders and logistics     | `/orders`, `/orders/:id`, `/seller/orders`, `/admin/orders`                                                                                             | `/orders`, `/fulfillment/shipments`, `/fulfillment/returns`, `/fulfillment/carrier/callback`                                                                      |
+| Finance                  | `/settlement/merchants/:merchantId/summary`, `/settlement/merchants/:merchantId/ledger`                                                                 | `/settlement/ingest/order`, `/settlement/ingest/refund`, `/settlement/settlements/calculate`, `/settlement/settlements/:settlementId/transition`                  |
+| Reporting and operations | `/analytics/sales`, `/analytics/merchants`, `/analytics/products`, `/analytics/operations`, `/analytics/promotions`, `/events/outbox`, `/notifications` | `/analytics/rebuild`, `/events/outbox/process`                                                                                                                    |
+| Recommendations          | `/recommendations`, `/recommendations/trending`, `/recommendations/similar/:productId`, `/recommendations/frequently-bought-together/:productId`        | `/recommendations/rebuild`                                                                                                                                        |
+| ML lifecycle             | `/ml/jobs/:jobId`, `/ml/models`, `/ml/policies/:modelType`                                                                                              | `/ml/train`, `/ml/retrain`, `/ml/models/:modelId/rollback`, `PUT /ml/policies/:modelType`                                                                         |
+| Predictions              | `/ml/predictions/demand/:productId`, `/ml/predictions/stockout/:sku`, `/ml/predictions/propensity/:customerId`, `/ml/predictions/anomaly/:orderId`      | Scoring depends on the requested entity, available signals and model state.                                                                                       |
+| Assistant                | `/ai/conversations/:id`, `/ai/audit`                                                                                                                    | `/ai/chat`, `/ai/documents`, `/ai/rag/query`                                                                                                                      |
 
-Every dead end and failure (unconfigured payments, uncalculable total, empty cart) must return a message stating **what happened and what to do next** — checkout is where customers are most anxious and likely to abandon.
+### Try a public read
 
-### A.5 Payments over WhatsApp: UPI intent links + manual verification (transitional only)
+```sh
+curl "http://127.0.0.1:4000/search?pageSize=12"
+```
 
-- Honest about what is automated: **no code in the chat layer moves money.**
-- At checkout the backend builds a **UPI intent URL** (`upi://pay?...`) from the merchant's stored UPI id and the order's **frozen total**, wrapped as a tappable action. The customer's UPI app opens with payee and amount prefilled; payment happens between customer and bank.
-- Customer taps **"I have paid"** → order moves to **`VERIFYING`**, visible on the merchant dashboard. The merchant checks their bank notification and confirms/rejects. Merchant confirmation is the **only fraud control at this tier** — fine for small volumes, **doesn't scale to hundreds of orders/day**.
-- Because the amount comes from the **frozen order total**, not customer input, a mismatch between expected and claimed amount is visible to the merchant.
-- **Documented upgrade path:** a payment gateway with server-side verification, at which point "I have paid" becomes a **verified callback** and `VERIFYING` becomes a system-driven state. _(Corrected baseline: this is the target; the callback/webhook is the payment truth.)_
+### Trace a checkout in the browser
 
-### A.6 Reference chat order document & states
+Open the Network tab while placing a test order with mock payments. Filter by `/api/`. The following request bodies illustrate the identifiers that connect the [checkout](apps/api/src/http/checkout-routes.ts) and [order](apps/api/src/http/order-routes.ts) handlers. Substitute actual IDs from your own test session.
 
-- **Identity:** human-readable order id, tenant (organization) id, customer phone and name.
-- **Fulfilment:** delivery address, delivery pincode, resolved service area.
-- **Money:** line items (product, unit, quantity, rate, line total, portion label), subtotal, delivery fee, promotional offer, total payable.
-- **State:** `payment_status`: `UNPAID → VERIFYING → PAID`; `order_status`: `RECEIVED → CONFIRMED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`, with `CANCELLED` as the side exit; plus audit trail of the UPI id used and timestamps.
-- Status advances from the dashboard, each optionally notifying the customer over chat.
-- **Self-service keywords:** `STATUS`, `HISTORY`, `CANCEL`, `PAID`. These **must be intercepted before normal flow-node matching** (so e.g. `CANCEL` works mid-browse and is never swallowed by a product-name matcher). Any new global keyword belongs in that same early interception layer and **must be tested from every step of the flow**, not only the start.
-- _(Corrected baseline: chat references the core Customer Order/Seller Order model; payment and order status are separate state machines; do not create a divergent chat order schema.)_
+| Step                                               | Request                   | Example JSON                                                                                        |
+| -------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------- |
+| Select an offer                                    | `POST /cart/items`        | `{"listingId":"<listing-id>","quantity":2}`                                                         |
+| Start checkout                                     | `POST /checkout/sessions` | `{"addressId":"<saved-address-id>","idempotencyKey":"checkout-001"}`                                |
+| After reservation and a successful payment attempt | `POST /orders`            | `{"checkoutSessionId":"<session-id>","paymentIntentId":"<intent-id>","idempotencyKey":"order-001"}` |
 
-### A.7 Inventory: availability vs. stock (reference note)
+Reuse the same idempotency key when retrying the same operation. Choose a fresh key for a different purchase. The client supplies references. The service verifies eligibility and the amount due before finalizing.
 
-- The lightweight build used a single `is_available` boolean toggled by the merchant and filtered from every query/listing — sufficient for a small store since the chat never shows what cannot be bought.
-- **Explicit boundary:** nothing prevents two customers from ordering the last unit simultaneously, and nothing warns at a low-stock threshold.
-- Where real counts are required: add `stock_quantity` and `low_stock_threshold`, **decrement atomically at order creation with a guard clause** (conditional update succeeding only while `stock_quantity >= requested quantity`), flip `is_available` off at zero, surface low-stock in the dashboard. **The atomic guard is what prevents overselling; without it a decrement is decorative, not load-bearing** — describe this accurately to stakeholders.
-- _(Corrected baseline: always use the Inventory context — balances, ledger, atomic reservations with expiry.)_
+### Trace a training job
 
-### A.8 Multi-tenancy, sessions, webhook reliability (reference behavior)
+A caller with training permission can submit this body to `POST /ml/train`.
 
-- **Multi-tenancy:** one backend serves many merchants. Every incoming message resolves to an organization (by WABA id, phone number id, or channel-specific id) and **every query must carry that tenant id**; a query without it is a **defect until proven otherwise** (failure mode = cross-merchant leakage).
-- **Sessions:** per-phone, per-organization state tracks active flow, current node, collected variables and cart; **expires on timeout** so abandoned carts don't resurface days later. When a merchant edits a live flow, **stale sessions for that flow must be purged**.
-- **Duplicate deliveries:** Meta retries webhook delivery. Reference approach: fast in-memory set of processed message ids **plus** a durable DB check (memory first, DB backstop across restarts). _(Corrected baseline: dedupe by durable provider message/event ID.)_
-- **Statuses vs. messages:** delivery receipts (sent, delivered, read) arrive on the same webhook in a different shape; they **only update stored message state and dashboard indicators — never trigger conversational automation.**
+```json
+{
+  "modelType": "DEMAND_FORECASTING",
+  "predictionHorizon": "7d"
+}
+```
 
-### A.9 Operational field guide — common failure patterns
+HTTP 202 means the job was accepted. Poll `GET /ml/jobs/:jobId`, inspect the resulting version in `GET /ml/models` and check its activation and dataset source before requesting a prediction. See [ML routes](apps/api/src/http/ml-routes.ts) for the remaining parameters.
 
-- **Tapped button appears to do nothing:** usually the customer didn't notice the button under body text; confirm from send logs whether the list was accepted; check for rejected payload (row count, title length, empty section) before assuming client-side issues.
-- **Same reply arrives twice:** duplicate webhook delivery racing dedup logic, typically around deployment/restart; check if message id appears twice in logs.
-- **Typed category/product name ignored:** matching should be case/whitespace-tolerant but can't fix spelling; often a product decision (add keyword aliases or steer to tapping).
-- **Product photo never arrives but caption does:** image URL unreachable from Meta's servers or media upload failed; text fallback correctly took over; verify the URL from an **external network**, not only an office connection.
-- **Checkout loops on pincode step:** check whether the merchant's serviceable-pincode list is **unset (unrestricted)** vs **populated but missing the customer's area** — mostly data configuration, not logic.
-- **Customer reports paying but merchant dashboard shows nothing:** order is correctly in `VERIFYING` awaiting merchant confirmation; a merchant-training gap, not a defect; the **pending-payments queue should be impossible for the merchant to miss**.
-- **Notification template rejected:** usually inconsistent variable placement or marketing-style copy under a utility category; write the template exactly as it will read with sample values filled in; submit well ahead (approval isn't instant).
+## Testing and operations
 
-### A.10 Go-live checklist (reference)
+### Reproduce the checks
 
-- Webhook subscribed on the live number with verify token set, **tested against the deployed URL with a real phone**, not only the API console.
-- Access token is a **long-lived system-user token** stored outside source control, with a **known, monitored expiry**.
-- Every catalog level within **row and character limits on a real device**; product lists paginated; nothing relies on the technical maximum being the practical maximum.
-- Store settings complete — merchant name, UPI id (**tested with a nominal amount**), delivery rules, serviceable pincodes — a missing UPI id must produce a **clear error**, not a broken payment link.
-- **Templates for messages outside the 24-hour window** (at minimum order-status updates) are pre-approved.
-- **Merchants trained and shadowed through several real orders** on confirming payments, advancing status, toggling availability, working the inbox.
-- **Support path inside the chat** (a `HELP` keyword or support number surfaced in checkout errors).
+Run from the repository root with development or test configuration. Activate the Python environment for the last command.
 
----
+```sh
+npm run format:check
+npm run lint
+npm run typecheck
+npm run build
+npm test
+python -m pytest -q ml/tests apps/ml-service/tests
+```
 
-## Appendix B – Original vs. Corrected: What Changed
+The [CI workflow](.github/workflows/ci.yml) defines npm installation, formatting, linting, type checking, builds and workspace tests for pushes and pull requests targeting `main` and `master`. The Python suite runs separately. The workflow contains no Vercel or Render deployment step.
 
-| Area                  | Original proposal                                 | Corrected baseline (authoritative)                                                                                                                            |
-| --------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Architecture style    | Modular monolith mentioned as a start             | Modular monolith with **explicit bounded contexts, ownership rules, module dependency rules**; extraction only via ADR                                        |
-| Orders                | Single order lifecycle                            | **Customer Order → multiple Seller Orders**, separate state machines, partial cancel/return/refund                                                            |
-| Marketplace finance   | Not covered in detail                             | **Settlement context**: commissions, seller earnings, settlement batches, payouts, immutable **financial ledger**                                             |
-| Payment               | Payment intents/transactions/refunds              | Separate **Payment bounded context** with intents, attempts, provider transactions, webhooks, refunds, **reconciliation**; client/chat never confirms payment |
-| Inventory             | On Hand/Reserved/Available/Incoming               | Adds explicit states (ALLOCATED, PICKED, PACKED, SHIPPED, …, INSPECTION, DAMAGED), locations, reconciliation without overwriting history                      |
-| Catalog               | Product vs. listing                               | Adds **listing publication separate from product approval**                                                                                                   |
-| Tenant isolation      | RBAC + merchant isolation                         | Adds **RLS defense-in-depth**, fail-closed tenant context, deny-by-default                                                                                    |
-| Events                | Flat names (ORDER_CREATED …)                      | **Versioned names** (`commerce.order.created.v1`) + **standard envelope**; replay/DLQ monitoring                                                              |
-| Search                | Search engine in flow                             | **Derived read model**; authoritative filters; lag never licenses stale price/stock; replayable indexing                                                      |
-| AI tool execution     | Tool validation                                   | Adds **tool policy layer**, tool classification (read-only/reversible/sensitive), result validation, output guardrails, confirmation for sensitive actions    |
-| WhatsApp backend      | Reference impl used **MongoDB**                   | **MongoDB not part of architecture**; single PostgreSQL source of truth                                                                                       |
-| WhatsApp inventory    | `is_available` boolean                            | Boolean = presentation hint only; real **atomic reservations**                                                                                                |
-| WhatsApp payment      | UPI "I have paid" → VERIFYING → merchant confirms | Manual = **transitional, lower-assurance**; **verified provider webhook** is payment truth                                                                    |
-| WhatsApp order schema | Separate chat order document                      | Chat **references core Customer/Seller Orders**; no divergent schema                                                                                          |
-| WhatsApp cart         | Held in session state                             | Uses core Cart & Checkout context; Redis only for ephemeral state                                                                                             |
-| Roadmap               | 14 phases                                         | **17 phases** with exit conditions; adds Fulfillment & Returns, Marketplace Finance, Controlled Service Extraction                                            |
-| Definition of Done    | 14 items                                          | Expanded (bounded contexts, seller-order split, ledger traceability, reconciliation tests, ADRs, open decisions recorded)                                     |
-| Deliverables          | 15 items                                          | Adds bounded-context spec, state machines, payment/fulfillment/settlement specs, tenant-isolation model, MLOps report, ADR set                                |
-| Governance            | —                                                 | Adds **Open Production Decisions** list and **architectural invariants**                                                                                      |
+### Test evidence
 
----
+The following counts are a local snapshot from the README review using Node.js 24.16, npm 11.13 and Python 3.12.10. The four suites passed **1,164 tests** in total.
 
-## Appendix C – Glossary
+| Suite                                | Command to run separately                             | Passed |
+| ------------------------------------ | ----------------------------------------------------- | -----: |
+| Main API                             | `npm run test --workspace apps/api`                   |    963 |
+| Storefront and dashboards            | `npm run test --workspace apps/web`                   |    101 |
+| Notifications service                | `npm run test --workspace apps/notifications-service` |     68 |
+| Python models and prediction service | `python -m pytest -q ml/tests apps/ml-service/tests`  |     32 |
 
-- **Bounded context:** a module with explicit ownership of its data and rules (e.g., Inventory, Payment, Settlement).
-- **Canonical Product:** the platform-wide product identity; **Variant/SKU:** purchasable configuration; **Merchant Listing:** seller-specific offer for a SKU (price, stock, fulfillment).
-- **Customer Order / Seller Order:** the customer's overall order vs. the per-seller sub-order that owns fulfillment, returns and settlement.
-- **Transactional outbox:** events written in the same DB transaction as state changes, then published after commit.
-- **Idempotent consumer:** processing the same event multiple times has the same effect as once.
-- **DLQ:** dead-letter queue for poison messages (with reason metadata).
-- **RLS:** PostgreSQL Row-Level Security.
-- **IDOR/BOLA:** Insecure Direct Object Reference / Broken Object-Level Authorization.
-- **RAG:** Retrieval-Augmented Generation (knowledge retrieval, never live transactional truth).
-- **WABA:** WhatsApp Business Account.
-- **ADR:** Architecture Decision Record.
-- **RTO/RPO:** Recovery Time/Point Objective.
-- **SLI/SLO:** Service Level Indicator/Objective.
-- **WAPE/MAE/RMSE:** forecasting error metrics.
-- **UPI intent link:** `upi://pay?...` deep link used for transitional manual payment flow.
-- **Derived system:** search index, cache, vector store, analytics store, ML prediction — never the source of transactional truth.
+For a report, pair a test with the claim it supports.
+
+| Claim to examine                                                        | Evidence in the repository                                                                                                                                                                                          |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Concurrent stock requests and repeated checkout submissions are handled | [Inventory concurrency](apps/api/test/inventory-concurrency.test.ts), [checkout concurrency](apps/api/test/checkout-concurrency.test.ts) and [checkout validation](apps/api/test/checkout-hardening.test.ts)        |
+| Buyer and seller records follow the payment and fulfillment lifecycle   | [Orders and payments](apps/api/test/orders-and-payments.test.ts), [fulfillment and returns](apps/api/test/fulfillment-and-returns.test.ts) and [settlement and ledger](apps/api/test/settlement-and-ledger.test.ts) |
+| Consumer failures and duplicate deliveries have explicit handling       | [Consumer reliability](apps/api/test/consumer-reliability.test.ts)                                                                                                                                                  |
+| Predictions, retrieval and chat have separate execution paths           | [Predictive ML](apps/api/test/predictive-ml.test.ts), [Python tests](ml/tests), [assistant and retrieval](apps/api/test/ai-and-rag.test.ts) and [WhatsApp commerce](apps/api/test/whatsapp-commerce.test.ts)        |
+
+Many API tests use `pg-mem`, and integration tests can use provider doubles. These results establish behavior under the tested conditions. They do not measure production throughput, PostgreSQL locking under real load, live payment settlement, message delivery or model accuracy on future sales.
+
+### Deployment and troubleshooting
+
+The [Vercel configuration](apps/web/vercel.json) rewrites `/api/:path*` to the Render API before falling back to `index.html` for SPA routes. The hosted web app therefore reaches PostgreSQL through the API. A different hosted API target requires updating that rewrite. The local Vite proxy setting only affects development.
+
+| Symptom                                  | First checks                                                                                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A local change appears online            | Check the actual database host and name in the API process. Two processes can share one Render database.                                                  |
+| The storefront is empty                  | Compare product, listing and stock records. Check merchant approval, offer status, search projection and pending events.                                  |
+| A user cannot sign in                    | Check the selected portal, verification state, account status and active membership. For refresh failures check the web origin and cookie path.           |
+| A job stays pending                      | Inspect worker startup, the database host, queued jobs and consumer receipts. An external Render database in development suppresses scheduled processing. |
+| Prediction fails after deployment        | Check Python dependencies, the active version, the artifact path and access to its files. For HTTP scoring also check the inference service's readiness.  |
+| An email or carrier update never arrives | Confirm the selected provider, delivery attempts, callback URL and webhook configuration. Correlate API logs with the order or event ID.                  |
+
+The API emits structured logs with request and correlation identifiers, configurable log levels and field redaction. When sharing evidence, remove tokens, credentials, personal addresses and payment data. Use an explicit origin allowlist and review provider credentials, database access and artifact persistence for each deployed environment.
+
+## Presentation and exam guide
+
+### A suggested eight-slide project walkthrough
+
+| Slide              | Question to answer                                                                        | What to show                                                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Problem         | How can one buyer order from multiple stores while each seller controls its own business? | The ₹17,400 example and the three roles.                                                                                                           |
+| 2. User experience | What does each role actually do?                                                          | Storefront offer comparison, merchant inventory and the administrator approval screen.                                                             |
+| 3. Architecture    | Where does a request go?                                                                  | The [component diagram](#system-architecture), the proxy boundary and the optional processes.                                                      |
+| 4. Data model      | Why separate a product, a SKU, a listing and stock?                                       | The [relationship diagram](#core-relationships) with two offers for one SKU.                                                                       |
+| 5. Consistency     | How does the platform handle the last unit and a repeated payment submission?             | The [checkout sequence](#from-a-cart-to-a-paid-order), conditional stock update and idempotency key.                                               |
+| 6. After purchase  | What happens after the buyer sees confirmation?                                           | Seller orders, a shipment, ledger entries and the [outbox](#transactional-outbox-and-background-work).                                             |
+| 7. Intelligence    | Which outputs come from rules and which come from training?                               | One [ranking calculation](#recommendations), one [training run](#predictive-machine-learning) with its dataset source and one assistant tool call. |
+| 8. Evaluation      | What evidence supports the results?                                                       | A test case, a measured result from the selected model version and the [limits of the tests](#test-evidence).                                      |
+
+For a live walkthrough, use a prepared development database. Start with two approved sellers and available inventory. Place one mixed cart order, then open each merchant dashboard in a separate browser profile. Compare the customer order with each seller's portion. Record the order ID, quantities and totals so that your report can trace the same example through each view. Label simulated payment and messaging steps clearly.
+
+### System design questions
+
+**Why keep the checkout path in one API?** The order service can commit the buyer order, seller orders, line items, coupon redemption and outbox records in one PostgreSQL transaction. Calls to external providers and post-commit operations have separate failure modes. The sequence diagram shows where to investigate a partial failure.
+
+**Why recheck availability if search already showed stock?** Search can lag behind an inventory update. The reservation write checks availability against the current row. A product card is a discovery aid, while the successful reservation creates the temporary hold.
+
+**What happens if a response is lost after commit?** A repeated submission can resolve to the existing order by checkout or idempotency key. This protects order creation. Provider callbacks, event consumers and follow-up work each need their own duplicate handling.
+
+**Why separate the outbox from consumer receipts?** The outbox records what the originating transaction committed. A receipt records how a particular consumer handled an event. One consumer may finish while another needs a retry.
+
+**What limits scale?** A popular listing concentrates reservation writes on one stock row. Worker throughput affects projection freshness. Python training consumes compute and relies on artifact storage. HTTP scoring can move inference work into another process, but the actual capacity of each path requires load measurements.
+
+**Can a high model score prove business impact?** The score describes performance against a particular target on a particular dataset. A classifier can learn an engineered threshold accurately without demonstrating better business outcomes. Report the dataset source, horizon, target definition, evaluation split and metric alongside the prediction.
