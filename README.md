@@ -410,7 +410,7 @@ Generate a signing secret locally.
 node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-Create `apps/api/.env` for the workspace command below. If the file already exists, review its connection settings first. Replace the two uppercase placeholders with the URL-encoded database password and the generated secret.
+Create a single `.env` at the repository root, beside the root `package.json`. If the file already exists, review its connection settings first. Replace the two uppercase placeholders with the URL-encoded database password and the generated secret.
 
 ```dotenv
 NODE_ENV=development
@@ -424,7 +424,7 @@ CARRIER_PROVIDER=mock
 WHATSAPP_PROVIDER=mock
 ```
 
-The [config loader](apps/api/src/config/index.ts) reads the API working directory's `.env`. Existing process variables take precedence. A valid `DATABASE_URL` supplies the values for `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER` and `DATABASE_PASSWORD`. You can supply those five fields separately if you omit the URL.
+The [config loader](apps/api/src/config/index.ts) reads the root `.env` in both development and compiled builds, regardless of the working directory. Existing process variables take precedence, including those supplied by Render. A valid `DATABASE_URL` supplies the values for `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER` and `DATABASE_PASSWORD`. You can supply those five fields separately if you omit the URL.
 
 > **Check the target before starting.** A local process pointed at the same Render database as the deployed API sees and changes the same rows. Skipping migrations and workers does not make that connection read-only. Use a separate database for tests, sample orders, imports and rehearsals. Keep credentials out of source control, screenshots and reports.
 

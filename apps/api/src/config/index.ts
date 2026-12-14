@@ -1,7 +1,9 @@
 import dotenv from 'dotenv';
+import { fileURLToPath } from 'node:url';
 import { RawEnvSchema, type AppConfig } from './schema.js';
 
-dotenv.config();
+// Both src/config and dist/config are four levels below the workspace root.
+dotenv.config({ path: fileURLToPath(new URL('../../../../.env', import.meta.url)) });
 
 export class ConfigurationError extends Error {
   public readonly issues: Array<{ field: string; message: string }>;
